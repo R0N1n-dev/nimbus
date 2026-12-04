@@ -27,16 +27,19 @@ impact/effort. Shipped items marked.
 - Undo snackbar on removals, dynamic-color (Material You) option
 - Home ring flourish at 100%, drag-handle-free queue polish
 
-## Next up (high impact, low–medium effort)
-1. **Release polish** — versioned release build with `-PbundleYtDlp=true`, signed,
-   split-per-ABI APKs (bundled yt-dlp adds ~82 MB to a universal APK).
-
-## Mid-term (medium effort, big UX wins)
-2. **DASH manifest support** — .mpd URLs currently route through the HLS
-   engine only as raw playlists; a real MPD parser would unlock adaptive DASH.
-3. **Subtitle muxing** — fetch subtitle tracks alongside audio when merging.
-
 ## Shipped from mid-term
+- Release engineering — versioned 1.1.0 build, keystore.properties signing
+  (gitignored) with debug-signing fallback, R8 keep rules for libtorrent4j/JNA,
+  and per-ABI APK splits with a universal APK (`-PbundleYtDlp=true` still
+  bundles yt-dlp into every ABI APK)
+- DASH manifest support — real MPD parser (XXE-hardened DOM) covering
+  SegmentList and SegmentTemplate (`$Number$`/padded/`$Time$` + SegmentTimeline),
+  BaseURL resolution, ISO-8601 durations; best video + audio representations
+  downloaded in parallel and muxed via ffmpeg, video-only fallback without it
+- Subtitle muxing — yt-dlp `subtitles`/`auto_captions` parsed into per-language
+  tracks (vtt/srt/ass/ssa), pickable in the detail sheet, downloaded and muxed
+  with `-c:s mov_text` during video+audio merging; persisted via DB v2
+  (non-destructive ALTER migration)
 - Download constraints — per-task Wi-Fi-only / charging-only gating in the
   coordinator (ConstraintChecker) so queued tasks wait for the right moment
 - Retry classification — engine-reported retryability plus permanent-failure

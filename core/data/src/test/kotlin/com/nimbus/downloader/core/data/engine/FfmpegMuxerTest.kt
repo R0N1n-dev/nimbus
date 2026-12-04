@@ -31,6 +31,38 @@ class FfmpegMuxerTest {
     }
 
     @Test
+    fun `muxes an optional subtitle track with mov_text`() = runBlocking {
+        val dir = createTempDir("muxer-subs")
+        val video = File(dir, "video.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val audio = File(dir, "audio.m4a").apply { writeBytes(byteArrayOf(4, 5)) }
+        val subs = File(dir, "subs.vtt").apply { writeBytes(byteArrayOf(8, 9)) }
+        val output = File(dir, "merged.mp4")
+        val fake = writeScript(
+            dir,
+            "ffmpeg-fake-subs",
+            """
+            out="${'$'}{@: -1}"
+            inputs=()
+            i=1
+            while [ ${'$'}i -lt ${'$'}# ]; do
+              if [ "${'$'}{!i}" = "-i" ]; then
+                j=$((i+1))
+                inputs+=("${'$'}{!j}")
+              fi
+              i=$((i+1))
+            done
+            cat "${'$'}{inputs[@]}" > "${'$'}out"
+            """.trimIndent(),
+        )
+
+        val result = FfmpegMuxer { fake.absolutePath }.mux(video, audio, output, subs)
+        val merged = result.getOrThrow()
+        assertTrue(byteArrayOf(1, 2, 3, 4, 5, 8, 9).contentEquals(merged.readBytes()))
+        dir.deleteRecursively()
+        Unit
+    }
+
+    @Test
     fun `non zero exit surfaces the failing log line`() = runBlocking {
         val dir = createTempDir("muxer-fail")
         val video = File(dir, "video.mp4").apply { writeBytes(byteArrayOf(1)) }

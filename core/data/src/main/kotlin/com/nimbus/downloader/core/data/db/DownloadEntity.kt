@@ -22,6 +22,8 @@ data class DownloadEntity(
     val videoThumbnailUrl: String?,
     val videoFormatsJson: String?,
     val videoSelectedFormatId: String?,
+    val videoSubtitlesJson: String?,
+    val videoSubtitleLang: String?,
     val torrentInfoHash: String?,
     val torrentName: String?,
     val torrentPeers: Int,

@@ -5,3 +5,6 @@ local.properties
 .idea/
 .DS_Store
 .vibe/
+keystore.properties
+*.jks
+*.keystore

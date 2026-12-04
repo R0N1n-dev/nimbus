@@ -6,6 +6,7 @@ import com.nimbus.downloader.core.domain.engine.VideoExtractionEngine
 import java.io.File
 import com.nimbus.downloader.core.domain.model.MediaFormat
 import com.nimbus.downloader.core.domain.model.MediaKind
+import com.nimbus.downloader.core.domain.model.SubtitleTrack
 import com.nimbus.downloader.core.domain.model.VideoDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +93,12 @@ class YtDlpVideoEngine constructor(
                 needsMux = kind == MediaKind.VIDEO_ONLY,
             )
         }.sortedByDescending { it.height ?: 0 }
+        val manualSubtitles = parseSubtitles(video["subtitles"], auto = false)
+        val subtitles = if (manualSubtitles.isEmpty()) {
+            parseSubtitles(video["auto_captions"], auto = true)
+        } else {
+            manualSubtitles
+        }
         return VideoDetails(
             extractor = video["extractor_key"]?.jsonPrimitive?.content ?: "generic",
             uploader = video["uploader"]?.jsonPrimitive?.content,
@@ -99,7 +106,39 @@ class YtDlpVideoEngine constructor(
             thumbnailUrl = video["thumbnail"]?.jsonPrimitive?.content,
             formats = formats,
             selectedFormatId = formats.firstOrNull { it.kind == MediaKind.VIDEO }?.id,
+            subtitles = subtitles,
         )
+    }
+
+    private fun parseSubtitles(element: kotlinx.serialization.json.JsonElement?, auto: Boolean): List<SubtitleTrack> {
+        val dict = runCatching { element?.jsonObject }.getOrNull() ?: return emptyList()
+        val suffix = if (auto) " (auto)" else ""
+        return dict.mapNotNull { (lang, tracks) ->
+            if (lang == "live_chat") return@mapNotNull null
+            val candidates = runCatching { tracks.jsonArray }.getOrNull()
+                ?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+                ?: return@mapNotNull null
+            val best = candidates
+                .filter { runCatching { it["ext"]?.jsonPrimitive?.content }.getOrNull() in muxableSubtitleExts }
+                .minByOrNull {
+                    muxableSubtitleExts.indexOf(runCatching { it["ext"]?.jsonPrimitive?.content }.getOrNull())
+                }
+                ?: return@mapNotNull null
+            val ext = runCatching { best["ext"]?.jsonPrimitive?.content }.getOrNull()
+                ?: return@mapNotNull null
+            val label = runCatching {
+                val name = best["name"]
+                name?.jsonObject?.get("label")?.jsonPrimitive?.content
+                    ?: name?.jsonPrimitive?.content
+            }.getOrNull()
+            SubtitleTrack(
+                lang = lang,
+                label = label?.plus(suffix),
+                url = runCatching { best["url"]?.jsonPrimitive?.content }.getOrNull()
+                    ?: return@mapNotNull null,
+                ext = ext,
+            )
+        }.sortedBy { it.lang }
     }
 
     override fun resolveToDirect(video: VideoDetails, format: MediaFormat): Flow<EngineEvent> = flow {
@@ -161,16 +200,24 @@ class YtDlpVideoEngine constructor(
             emit(EngineEvent.Failed("Audio track download failed", true))
             return@flow
         }
+        val subtitleTrack = video.selectedSubtitleLang?.let { lang ->
+            video.subtitles.firstOrNull { it.lang == lang }
+        }
+        val subtitlePath = subtitleTrack?.let {
+            downloadTrackPath(it.url, "mux-$stamp-subs.${it.ext}", 2)
+        }
         val output = File(File(videoPath).parentFile, "mux-$stamp-merged.mp4")
-        muxer.mux(File(videoPath), File(audioPath), output).fold(
+        muxer.mux(File(videoPath), File(audioPath), output, subtitlePath?.let(::File)).fold(
             onSuccess = { merged ->
                 File(videoPath).delete()
                 File(audioPath).delete()
+                subtitlePath?.let { path -> File(path).delete() }
                 emit(EngineEvent.Completed(merged.absolutePath, merged.length()))
             },
             onFailure = { error ->
                 File(videoPath).delete()
                 File(audioPath).delete()
+                subtitlePath?.let { path -> File(path).delete() }
                 output.delete()
                 emit(EngineEvent.Failed(error.message ?: "Muxing failed", true))
             },
@@ -205,5 +252,9 @@ class YtDlpVideoEngine constructor(
             }
         }
         return completedPath
+    }
+
+    private companion object {
+        val muxableSubtitleExts = listOf("vtt", "srt", "ass", "ssa")
     }
 }

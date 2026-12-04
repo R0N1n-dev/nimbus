@@ -73,6 +73,7 @@ class AppContainer(private val appContext: Context) {
             fallback = HttpSegmentedEngine(okHttp, stagedDir),
             client = okHttp,
             workDir = stagedDir,
+            muxer = FfmpegMuxer { ffmpegInstaller.installedBinary()?.absolutePath },
         )
     }
 

@@ -52,6 +52,15 @@ data class VideoDetails(
     val thumbnailUrl: String?,
     val formats: List<MediaFormat>,
     val selectedFormatId: String?,
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    val selectedSubtitleLang: String? = null,
+)
+
+data class SubtitleTrack(
+    val lang: String,
+    val label: String? = null,
+    val url: String,
+    val ext: String,
 )
 
 data class MediaFormat(

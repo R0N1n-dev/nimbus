@@ -6,6 +6,7 @@ import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.model.MediaFormat
 import com.nimbus.downloader.core.domain.model.NetworkConstraint
+import com.nimbus.downloader.core.domain.model.SubtitleTrack
 import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.core.domain.model.TorrentDetails
 import com.nimbus.downloader.core.domain.model.TorrentFileEntry
@@ -41,6 +42,10 @@ fun DownloadEntity.toDomain(): DownloadTask = DownloadTask(
                 DataJson.decodeFromString<List<MediaFormat>>(formatsJson)
             }.getOrDefault(emptyList()),
             selectedFormatId = videoSelectedFormatId,
+            subtitles = runCatching {
+                DataJson.decodeFromString<List<SubtitleTrack>>(videoSubtitlesJson ?: "[]")
+            }.getOrDefault(emptyList()),
+            selectedSubtitleLang = videoSubtitleLang,
         )
     },
     torrentDetails = torrentInfoHash?.let { hash ->
@@ -91,6 +96,8 @@ fun DownloadTask.toEntity(): DownloadEntity = DownloadEntity(
     videoThumbnailUrl = videoDetails?.thumbnailUrl,
     videoFormatsJson = videoDetails?.let { DataJson.encodeToString(it.formats) },
     videoSelectedFormatId = videoDetails?.selectedFormatId,
+    videoSubtitlesJson = videoDetails?.let { DataJson.encodeToString(it.subtitles) },
+    videoSubtitleLang = videoDetails?.selectedSubtitleLang,
     torrentInfoHash = torrentDetails?.infoHash,
     torrentName = torrentDetails?.name,
     torrentPeers = torrentDetails?.peers ?: 0,

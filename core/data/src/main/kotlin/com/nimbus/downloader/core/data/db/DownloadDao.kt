@@ -34,6 +34,8 @@ class DownloadDao(private val db: NimbusDb) {
             videoThumbnailUrl = c.getStringOrNull("videoThumbnailUrl"),
             videoFormatsJson = c.getStringOrNull("videoFormatsJson"),
             videoSelectedFormatId = c.getStringOrNull("videoSelectedFormatId"),
+            videoSubtitlesJson = c.getStringOrNull("videoSubtitlesJson"),
+            videoSubtitleLang = c.getStringOrNull("videoSubtitleLang"),
             torrentInfoHash = c.getStringOrNull("torrentInfoHash"),
             torrentName = c.getStringOrNull("torrentName"),
             torrentPeers = c.getInt(c.getColumnIndexOrThrow("torrentPeers")),
@@ -75,6 +77,8 @@ class DownloadDao(private val db: NimbusDb) {
         put("videoThumbnailUrl", videoThumbnailUrl)
         put("videoFormatsJson", videoFormatsJson)
         put("videoSelectedFormatId", videoSelectedFormatId)
+        put("videoSubtitlesJson", videoSubtitlesJson)
+        put("videoSubtitleLang", videoSubtitleLang)
         put("torrentInfoHash", torrentInfoHash)
         put("torrentName", torrentName)
         put("torrentPeers", torrentPeers)

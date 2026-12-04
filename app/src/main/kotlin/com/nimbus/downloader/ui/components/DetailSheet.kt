@@ -82,6 +82,7 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
             video.uploader?.let { DetailRow("Uploader", it) }
             if (video.durationSeconds != null) DetailRow("Duration", Format.duration(video.durationSeconds))
             if (video.formats.isNotEmpty()) FormatPicker(task = task, video = video)
+            if (video.subtitles.isNotEmpty()) SubtitlePicker(task = task, video = video)
         }
         task.torrentDetails?.let { torrent ->
             DetailRow("Info hash", torrent.infoHash ?: "—")
@@ -196,6 +197,50 @@ private fun FormatPicker(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitlePicker(
+    task: DownloadTask,
+    video: com.nimbus.downloader.core.domain.model.VideoDetails,
+) {
+    val container = LocalContext.current.appContainer
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.Text(
+            text = "Subtitles",
+            style = type.label,
+            color = palette.inkFaint,
+        )
+        val choices = listOf(null) + video.subtitles.map { it.lang }
+        choices.forEach { lang ->
+            val track = video.subtitles.firstOrNull { it.lang == lang }
+            val selected = lang == video.selectedSubtitleLang
+            val title = if (lang == null) "None" else (track?.label ?: lang)
+            com.nimbus.downloader.core.designsystem.components.SoftCard(
+                modifier = Modifier.fillMaxWidth(),
+                outlined = true,
+                onClick = {
+                    scope.launch {
+                        container.downloadRepository.update(
+                            task.copy(videoDetails = video.copy(selectedSubtitleLang = lang)),
+                        )
+                    }
+                },
+            ) {
+                androidx.compose.material3.Text(
+                    text = title,
+                    style = type.bodySmall,
+                    color = if (selected) palette.mintDeep else palette.ink,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
             }
         }
     }

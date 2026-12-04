@@ -56,6 +56,8 @@ class DownloadRepositoryImpl constructor(
             videoThumbnailUrl = null,
             videoFormatsJson = null,
             videoSelectedFormatId = null,
+            videoSubtitlesJson = null,
+            videoSubtitleLang = null,
             torrentInfoHash = null,
             torrentName = null,
             torrentPeers = 0,

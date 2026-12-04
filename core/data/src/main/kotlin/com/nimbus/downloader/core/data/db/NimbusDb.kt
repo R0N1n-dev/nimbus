@@ -41,6 +41,8 @@ class NimbusDb private constructor(context: Context) :
                 videoThumbnailUrl TEXT,
                 videoFormatsJson TEXT,
                 videoSelectedFormatId TEXT,
+                videoSubtitlesJson TEXT,
+                videoSubtitleLang TEXT,
                 torrentInfoHash TEXT,
                 torrentName TEXT,
                 torrentPeers INTEGER NOT NULL DEFAULT 0,
@@ -87,9 +89,10 @@ class NimbusDb private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS downloads_fts")
-        db.execSQL("DROP TABLE IF EXISTS downloads")
-        onCreate(db)
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE downloads ADD COLUMN videoSubtitlesJson TEXT")
+            db.execSQL("ALTER TABLE downloads ADD COLUMN videoSubtitleLang TEXT")
+        }
     }
 
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -97,7 +100,7 @@ class NimbusDb private constructor(context: Context) :
     }
 
     companion object {
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
 
         @Volatile
         private var instance: NimbusDb? = null
