@@ -11,10 +11,13 @@ import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.repository.ThemeMode
 import com.nimbus.downloader.di.AppContainer
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,6 +37,21 @@ class SettingsViewModel(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private val _installingEngine = MutableStateFlow(false)
+    val installingEngine: StateFlow<Boolean> = _installingEngine
+
+    fun installYtDlp() = viewModelScope.launch {
+        if (_installingEngine.value) return@launch
+        _installingEngine.value = true
+        _messages.tryEmit("Downloading yt-dlp (about 40 MB)...")
+        val result = withContext(Dispatchers.IO) { container.ytDlpInstaller.install() }
+        _installingEngine.value = false
+        result.fold(
+            onSuccess = { binary -> _messages.tryEmit("yt-dlp ready \u2014 ${binary.name} installed") },
+            onFailure = { _messages.tryEmit("yt-dlp install failed: ${it.message}") },
+        )
+    }
+
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { repository.setThemeMode(mode) }
 
     fun setAmoled(enabled: Boolean) = viewModelScope.launch { repository.setAmoled(enabled) }
@@ -47,6 +65,14 @@ class SettingsViewModel(
     fun setClipboardDetection(enabled: Boolean) = viewModelScope.launch { repository.setClipboardDetection(enabled) }
 
     fun setAutoRetry(enabled: Boolean) = viewModelScope.launch { repository.setAutoRetry(enabled) }
+
+    fun setBroadcastOnComplete(enabled: Boolean) = viewModelScope.launch {
+        repository.setBroadcastOnComplete(enabled)
+    }
+
+    fun setRssAutoQueue(enabled: Boolean) = viewModelScope.launch {
+        repository.setRssAutoQueue(enabled)
+    }
 
     fun setAppLock(enabled: Boolean) = viewModelScope.launch { repository.setAppLock(enabled) }
 

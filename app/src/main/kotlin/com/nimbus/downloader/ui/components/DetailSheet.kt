@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -94,7 +95,12 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
             )
         }
         task.destinationPath?.let { DetailRow("Saved to", it) }
-        DetailRow("Added", SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(task.createdAt)))
+        DetailRow(
+            "Added",
+            remember(task.createdAt) {
+                SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(task.createdAt))
+            },
+        )
         task.error?.let { DetailRow("Error", it) }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

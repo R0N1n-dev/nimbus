@@ -39,6 +39,7 @@ class DownloadCoordinator(
     private val videoEngine: VideoExtractionEngine,
     private val torrentEngine: TorrentEngine,
     private val mediaStoreWriter: MediaStoreWriter,
+    private val constraintChecker: (DownloadTask) -> Boolean = { true },
 ) {
     private val jobs = ConcurrentHashMap<Long, Job>()
     private var supervisorJob: Job? = null
@@ -94,6 +95,7 @@ class DownloadCoordinator(
         for (task in runnable) {
             if (running >= maxConcurrent) break
             if (jobs.containsKey(task.id)) continue
+            if (!constraintChecker(task)) continue
             running += 1
             jobs[task.id] = scope.launch { runTask(task) }
         }
@@ -124,10 +126,15 @@ class DownloadCoordinator(
     }
 
     private suspend fun runTask(task: DownloadTask) {
+        if (!constraintChecker(task)) {
+            jobs.remove(task.id)
+            return
+        }
         runCatching { repository.updateStatus(task.id, TaskStatus.DOWNLOADING, null) }
         val flow = engineFlowFor(task)
         var lastWrite = 0L
         var finalError: String? = null
+        var finalRetryable = true
         try {
             flow.collect { event ->
                 when (event) {
@@ -182,6 +189,7 @@ class DownloadCoordinator(
 
                     is EngineEvent.Failed -> {
                         finalError = event.reason
+                        finalRetryable = event.retryable
                     }
 
                     is EngineEvent.SegmentProgress -> {
@@ -202,7 +210,8 @@ class DownloadCoordinator(
             clearSegments(task.id)
             val snapshot = runCatching { settings.current() }.getOrNull()
             val attempts = retryAttempts[task.id] ?: 0
-            if (snapshot?.autoRetry == true && attempts < MAX_AUTO_RETRIES) {
+            val permanent = !finalRetryable || isPermanent(reason)
+            if (snapshot?.autoRetry == true && !permanent && attempts < MAX_AUTO_RETRIES) {
                 retryAttempts[task.id] = attempts + 1
                 repository.updateStatus(task.id, TaskStatus.FAILED, reason)
                 scope.launch {
@@ -233,25 +242,48 @@ class DownloadCoordinator(
     private suspend fun publishResult(task: DownloadTask, stagedPath: String): String? {
         val staged = File(stagedPath)
         if (!staged.exists()) return task.destinationPath
+        if (staged.isDirectory) {
+            val files = staged.walkTopDown().filter { it.isFile }.take(100).toList()
+            var firstPublished: String? = null
+            files.forEach { file ->
+                val displayName = if (files.size == 1) {
+                    task.fileName ?: file.name
+                } else {
+                    file.name
+                }
+                val published = publishFile(task, file, displayName)
+                if (firstPublished == null) firstPublished = published
+            }
+            staged.deleteRecursively()
+            return firstPublished ?: task.destinationPath
+        }
+        val published = publishFile(task, staged, task.fileName ?: staged.name.removeSuffix(".part"))
+        staged.delete()
+        return published ?: task.destinationPath
+    }
+
+    private suspend fun publishFile(task: DownloadTask, staged: File, displayName: String): String? {
+        val inferred = MediaStoreWriter.Category.fromName(displayName)
+        val category = if (inferred == MediaStoreWriter.Category.OTHER && task.type == DownloadType.VIDEO) {
+            MediaStoreWriter.Category.VIDEO
+        } else {
+            inferred
+        }
         val result = mediaStoreWriter.publish(
             stagedFile = staged,
-            displayName = task.fileName ?: staged.name.removeSuffix(".part"),
+            displayName = displayName,
             mimeType = task.mimeType,
+            category = category,
         )
-        staged.delete()
         return when (result) {
             is MediaStoreWriter.Result.Stored -> result.displayPath
             is MediaStoreWriter.Result.Private -> result.file.absolutePath
-            is MediaStoreWriter.Result.Failure -> task.destinationPath
+            is MediaStoreWriter.Result.Failure -> null
         }
     }
 
     private fun engineFlowFor(task: DownloadTask) = when (task.type) {
-        DownloadType.TORRENT -> torrentEngine.download(
-            source = TorrentSource.Magnet(task.url).takeIf { task.url.startsWith("magnet:") }
-                ?: TorrentSource.TorrentFile(task.url),
-            sequential = task.sequential,
-        )
+        DownloadType.TORRENT -> torrentFlow(task)
 
         DownloadType.VIDEO -> videoFlow(task)
 
@@ -266,6 +298,22 @@ class DownloadCoordinator(
                 fileName = task.fileName,
             ),
         )
+    }
+
+    private fun torrentFlow(task: DownloadTask) = kotlinx.coroutines.flow.flow {
+        val source = TorrentSource.Magnet(task.url).takeIf { task.url.startsWith("magnet:") }
+            ?: TorrentSource.TorrentFile(task.url)
+        torrentEngine.fetchMetadata(source).getOrNull()?.let { details ->
+            repository.get(task.id)?.let { current ->
+                repository.update(
+                    current.copy(
+                        title = current.title.ifEmpty { details.name ?: current.title },
+                        torrentDetails = details,
+                    ),
+                )
+            }
+        }
+        emitAll(torrentEngine.download(source = source, sequential = task.sequential))
     }
 
     private fun videoFlow(task: DownloadTask) = kotlinx.coroutines.flow.flow {
@@ -307,9 +355,24 @@ class DownloadCoordinator(
             )
             .firstOrNull()
 
+    private fun isPermanent(reason: String): Boolean {
+        val text = reason.lowercase()
+        return PERMANENT_FAILURE_MARKERS.any { text.contains(it) }
+    }
+
     companion object {
         private const val PROGRESS_WRITE_INTERVAL_MS = 700L
         private const val MAX_AUTO_RETRIES = 3
+        private val PERMANENT_FAILURE_MARKERS = listOf(
+            "404",
+            "403",
+            "410",
+            "no downloadable format",
+            "unsupported url",
+            "private video",
+            "video unavailable",
+            "signature extraction",
+        )
     }
 }
 

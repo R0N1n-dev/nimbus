@@ -16,16 +16,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +45,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -233,6 +243,8 @@ fun HomeScreen(
                     }
                 }
 
+                FeedsCard(viewModel = viewModel)
+
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionHeader(title = "Recent activity", trailing = {
                         GhostButton(label = "All", onClick = onSeeAllDownloads)
@@ -267,6 +279,111 @@ fun HomeScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
         )
+    }
+}
+
+@Composable
+private fun FeedsCard(viewModel: HomeViewModel) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    val feeds by viewModel.feeds.collectAsStateWithLifecycle()
+    val scanning by viewModel.scanningFeeds.collectAsStateWithLifecycle()
+    var feedDraft by rememberSaveable { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader(
+            title = "Feeds",
+            trailing = {
+                if (feeds.isNotEmpty()) {
+                    GhostButton(
+                        label = if (scanning) "Scanning" else "Scan now",
+                        icon = Icons.Rounded.RssFeed,
+                        onClick = viewModel::scanFeeds,
+                    )
+                }
+            },
+        )
+        ColumnCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (feeds.isEmpty()) {
+                    Text(
+                        text = "Follow RSS or podcast feeds and grab new episodes automatically.",
+                        style = type.bodySmall,
+                        color = palette.inkMuted,
+                    )
+                }
+                feeds.forEach { feed ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = feed.title ?: feed.url.substringAfter("//").substringBefore("/"),
+                                style = type.titleSmall,
+                                color = palette.ink,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = feed.url.substringAfter("//"),
+                                style = type.bodySmall,
+                                color = palette.inkMuted,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = "Auto",
+                            style = type.label,
+                            color = palette.inkMuted,
+                        )
+                        Switch(
+                            checked = feed.autoQueue,
+                            onCheckedChange = { viewModel.toggleFeedAutoQueue(feed.url, it) },
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = palette.mintDeep,
+                                checkedThumbColor = palette.background,
+                            ),
+                        )
+                        RoundIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Remove feed",
+                            onClick = { viewModel.removeFeed(feed.url) },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surfaceAlt),
+                    ) {
+                        BasicTextField(
+                            value = feedDraft,
+                            onValueChange = { feedDraft = it },
+                            singleLine = true,
+                            textStyle = type.bodySmall.copy(color = palette.ink),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            cursorBrush = SolidColor(palette.mintDeep),
+                            decorationBox = { inner ->
+                                if (feedDraft.isEmpty()) {
+                                    Text("Feed URL", style = type.bodySmall, color = palette.inkFaint)
+                                }
+                                inner()
+                            },
+                        )
+                    }
+                    PillButton(
+                        label = "Follow",
+                        compact = true,
+                        enabled = feedDraft.isNotBlank(),
+                        onClick = {
+                            viewModel.addFeed(feedDraft)
+                            feedDraft = ""
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

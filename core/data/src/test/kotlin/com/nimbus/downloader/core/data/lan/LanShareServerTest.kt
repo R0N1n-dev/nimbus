@@ -1,0 +1,61 @@
+package com.nimbus.downloader.core.data.lan
+
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LanShareServerTest {
+
+    @Test
+    fun `serves shared file over loopback with matching bytes`() {
+        val payload = "nimbus lan share payload \u2601".toByteArray(Charsets.UTF_8)
+        val file = File.createTempFile("nimbus-share", ".bin").apply { writeBytes(payload) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "cloud clip.bin", "application/octet-stream")))
+        try {
+            assertTrue(server.isRunning)
+            assertTrue(server.boundPort > 0)
+            val token = server.tokens().single()
+            val host = LanShareServer.localLanAddress()?.hostAddress ?: "127.0.0.1"
+            val url = server.urlFor(token, host)
+            assertTrue(url.startsWith("http://"))
+
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            assertEquals(200, connection.responseCode)
+            assertEquals(payload.size.toLong(), connection.contentLengthLong)
+            assertArrayEquals(payload, connection.inputStream.use { it.readBytes() })
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `unknown token returns 404 and index lists the share`() {
+        val file = File.createTempFile("nimbus-index", ".txt").apply { writeText("hello") }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "hello.txt", "text/plain")))
+        try {
+            val missing = URL("http://127.0.0.1:${server.boundPort}/file/deadbeef").openConnection()
+                as HttpURLConnection
+            missing.requestMethod = "GET"
+            assertEquals(404, missing.responseCode)
+
+            val index = URL("http://127.0.0.1:${server.boundPort}/").openConnection() as HttpURLConnection
+            index.requestMethod = "GET"
+            assertEquals(200, index.responseCode)
+            val html = index.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            assertTrue(html.contains("hello.txt"))
+            assertTrue(html.contains("/file/${server.tokens().single()}"))
+        } finally {
+            server.stop()
+        }
+    }
+}

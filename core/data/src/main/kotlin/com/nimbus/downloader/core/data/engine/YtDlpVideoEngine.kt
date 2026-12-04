@@ -20,7 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 class YtDlpVideoEngine constructor(
-    private val binaryPath: String?,
+    private val binaryPathProvider: () -> String?,
     private val directEngine: DirectDownloadEngine,
 ) : VideoExtractionEngine {
 
@@ -30,7 +30,7 @@ class YtDlpVideoEngine constructor(
 
     override suspend fun resolve(url: String, headers: Map<String, String>): Result<VideoDetails> =
         withContext(Dispatchers.IO) {
-            val binary = binaryPath
+            val binary = binaryPathProvider()
                 ?: return@withContext Result.failure(
                     UnsupportedOperationException(
                         "Video extraction engine is not bundled in this build. " +

@@ -51,6 +51,7 @@ fun SettingsScreen() {
         SettingsViewModel(container, appContext)
     }
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val installingEngine by viewModel.installingEngine.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -176,8 +177,10 @@ fun SettingsScreen() {
                     YtDlpField(
                         value = ytDlpDraft,
                         saved = snapshot.ytDlpPath,
+                        installing = installingEngine,
                         onSave = viewModel::setYtDlpPath,
                         onDraft = { ytDlpDraft = it },
+                        onInstall = viewModel::installYtDlp,
                     )
                 }
             }
@@ -197,6 +200,18 @@ fun SettingsScreen() {
                             description = "Requeue interrupted downloads",
                             checked = snapshot.autoRetry,
                             onChange = viewModel::setAutoRetry,
+                        )
+                        ToggleRow(
+                            title = "Completion broadcast",
+                            description = "Announce finished downloads to automation apps",
+                            checked = snapshot.broadcastOnComplete,
+                            onChange = viewModel::setBroadcastOnComplete,
+                        )
+                        ToggleRow(
+                            title = "Auto-queue feeds",
+                            description = "Grab new RSS episodes in the background",
+                            checked = snapshot.rssAutoQueue,
+                            onChange = viewModel::setRssAutoQueue,
                         )
                         ToggleRow(
                             title = "App lock",
@@ -404,8 +419,10 @@ private fun SpeedCapSetting(
 private fun YtDlpField(
     value: String,
     saved: String?,
+    installing: Boolean,
     onSave: (String?) -> Unit,
     onDraft: (String) -> Unit,
+    onInstall: () -> Unit,
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
@@ -416,7 +433,7 @@ private fun YtDlpField(
             color = palette.ink,
         )
         androidx.compose.material3.Text(
-            text = "Point Nimbus at a yt-dlp binary to unlock 1000+ video sites. Leave empty to download direct links only.",
+            text = "1000+ video sites. Nimbus can install yt-dlp itself (checksum-verified), or you can point it at an existing binary.",
             style = type.bodySmall,
             color = palette.inkMuted,
         )
@@ -447,6 +464,10 @@ private fun YtDlpField(
             PillButton(
                 label = "Save",
                 onClick = { onSave(value.ifBlank { null }) },
+            )
+            GhostButton(
+                label = if (installing) "Downloading…" else "Install yt-dlp",
+                onClick = { if (!installing) onInstall() },
             )
             if (saved != null) {
                 androidx.compose.material3.Text(

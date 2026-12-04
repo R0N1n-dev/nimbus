@@ -4,8 +4,12 @@ import android.content.Context
 import com.nimbus.downloader.core.data.db.DownloadDao
 import com.nimbus.downloader.core.data.db.NimbusDb
 import com.nimbus.downloader.core.data.engine.HttpSegmentedEngine
+import com.nimbus.downloader.core.data.engine.LibTorrentEngine
 import com.nimbus.downloader.core.data.engine.PluggableTorrentEngine
 import com.nimbus.downloader.core.data.engine.YtDlpVideoEngine
+import com.nimbus.downloader.core.data.ytdlp.YtDlpInstaller
+import com.nimbus.downloader.core.data.rss.RssFeedStore
+import com.nimbus.downloader.core.data.rss.RssParser
 import com.nimbus.downloader.core.data.repository.DownloadRepositoryImpl
 import com.nimbus.downloader.core.data.security.KeystoreCredentialStore
 import com.nimbus.downloader.core.data.settings.SettingsDataStore
@@ -18,7 +22,9 @@ import com.nimbus.downloader.core.domain.repository.DownloadRepository
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
 import com.nimbus.downloader.core.domain.usecase.AddDownloadUseCase
 import com.nimbus.downloader.core.domain.usecase.ParseLinkUseCase
+import com.nimbus.downloader.queue.ConstraintChecker
 import com.nimbus.downloader.queue.DownloadCoordinator
+import com.nimbus.downloader.rss.FeedReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,19 +69,41 @@ class AppContainer(private val appContext: Context) {
         HttpSegmentedEngine(okHttp, stagedDir)
     }
 
+    val ytDlpInstaller: YtDlpInstaller by lazy {
+        YtDlpInstaller(appContext, okHttp)
+    }
+
     val videoEngine: VideoExtractionEngine by lazy {
-        val configuredPath = runCatching {
-            kotlinx.coroutines.runBlocking { settingsRepository.current().ytDlpPath }
-        }.getOrNull()
-        YtDlpVideoEngine(binaryPath = configuredPath, directEngine = directEngine)
+        YtDlpVideoEngine(
+            binaryPathProvider = {
+                val configured = runCatching {
+                    kotlinx.coroutines.runBlocking { settingsRepository.current().ytDlpPath }
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                configured ?: ytDlpInstaller.installedBinary()?.absolutePath
+            },
+            directEngine = directEngine,
+        )
     }
 
     val torrentEngine: TorrentEngine by lazy {
-        PluggableTorrentEngine()
+        runCatching {
+            LibTorrentEngine(
+                saveDir = File(appContext.filesDir, "torrents"),
+                client = okHttp,
+            )
+        }.getOrElse { PluggableTorrentEngine() }
     }
 
     val addDownload: AddDownloadUseCase by lazy {
         AddDownloadUseCase(downloadRepository, settingsRepository)
+    }
+
+    val rssFeedStore: RssFeedStore by lazy {
+        RssFeedStore(File(appContext.filesDir, "feeds.txt"))
+    }
+
+    val rssReader: FeedReader by lazy {
+        FeedReader(rssFeedStore, RssParser(), okHttp, downloadRepository, settingsRepository)
     }
 
     val mediaStoreWriter: MediaStoreWriter by lazy {
@@ -83,6 +111,7 @@ class AppContainer(private val appContext: Context) {
     }
 
     val coordinator: DownloadCoordinator by lazy {
+        val checker = ConstraintChecker(appContext)
         DownloadCoordinator(
             scope = applicationScope,
             repository = downloadRepository,
@@ -91,6 +120,7 @@ class AppContainer(private val appContext: Context) {
             videoEngine = videoEngine,
             torrentEngine = torrentEngine,
             mediaStoreWriter = mediaStoreWriter,
+            constraintChecker = { task -> checker(task) },
         )
     }
 }

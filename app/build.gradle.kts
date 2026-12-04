@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.zxing.core)
 
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
@@ -95,7 +96,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(composeBom)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(composeBom)
     debugImplementation(libs.compose.ui.test.manifest)
 }
 

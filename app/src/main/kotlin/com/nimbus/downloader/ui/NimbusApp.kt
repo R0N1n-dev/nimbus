@@ -126,10 +126,11 @@ private fun AppScaffold(
     val currentRoute = backStack?.destination?.route ?: Routes.HOME
 
     val workStatuses = setOf(TaskStatus.QUEUED, TaskStatus.DOWNLOADING, TaskStatus.FETCHING_METADATA)
-    val hasWork by container.downloadRepository
-        .observeByStatus(workStatuses)
-        .map { list -> list.isNotEmpty() }
-        .collectAsStateWithLifecycle(initialValue = false)
+    val hasWork by remember(workStatuses) {
+        container.downloadRepository
+            .observeByStatus(workStatuses)
+            .map { list -> list.isNotEmpty() }
+    }.collectAsStateWithLifecycle(initialValue = false)
     LaunchedEffect(hasWork) { onActiveDownloadsChanged(hasWork) }
 
     var selectedTaskId by remember { mutableStateOf<Long?>(null) }

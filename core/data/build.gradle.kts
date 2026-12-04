@@ -29,6 +29,11 @@ dependencies {
 
     implementation(libs.okhttp)
 
+    implementation(libs.libtorrent4j)
+    runtimeOnly(libs.libtorrent4j.android.arm64)
+    runtimeOnly(libs.libtorrent4j.android.x86)
+    runtimeOnly(libs.libtorrent4j.android.x8664)
+
 
     implementation(libs.datastore.preferences)
 
@@ -37,6 +42,8 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockwebserver)
+    testImplementation(libs.libtorrent4j)
+    testRuntimeOnly(libs.libtorrent4j.linux)
 }
 
 kotlin {

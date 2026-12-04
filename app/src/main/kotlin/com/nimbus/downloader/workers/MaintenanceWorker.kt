@@ -24,6 +24,10 @@ class MaintenanceWorker(
                     repo.updateStatus(task.id, TaskStatus.PAUSED, "Paused while app was closed")
                 }
             }
+            val settings = applicationContext.appContainer.settingsRepository
+            if (settings.current().rssAutoQueue) {
+                applicationContext.appContainer.rssReader.scan()
+            }
             Result.success()
         }.getOrElse { Result.retry() }
     }

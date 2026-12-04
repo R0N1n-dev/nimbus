@@ -31,21 +31,26 @@ impact/effort. Shipped items marked.
 1. **Bundle yt-dlp binaries** — ship yt-dlp/ffmpeg per-ABI so video extraction
    works out of the box (path setting + format picker + graceful fallback
    already shipped; needs the actual binaries, not verifiable in sandbox).
-2. **Torrent engine** — libtorrent4j (JNI) or a pure-JVM client: piece-level
-   progress, file selection, sequential streaming, tracker management. The
-   interface already exists (TorrentEngine) with graceful fallback.
-3. **Download categories & destination picker** — Movies/Music/Documents/Other
-   with MediaStore-relative paths and per-category defaults.
-4. **Muxing** — merge separate video/audio formats with the bundled ffmpeg.
+2. **Muxing** — merge separate video/audio formats with the bundled ffmpeg.
 
 ## Mid-term (medium effort, big UX wins)
-6. **Scheduler** — charging-only / mobile-data constraints per task
-   (NetworkConstraint enum already supports them; night hours shipped).
-7. **Retry policy engine v2** — distinguish retryable (timeout/5xx) from
-   permanent (404/410) failures instead of retrying everything.
-8. **Widget v2** — task list rows, per-task pause buttons on the widget.
+3. **Widget v2 controls** — per-task pause/resume buttons on the widget.
+4. **Multipart video merging** — HLS/DASH segment downloads with ffmpeg concat.
 
 ## Shipped from mid-term
+- Download constraints — per-task Wi-Fi-only / charging-only gating in the
+  coordinator (ConstraintChecker) so queued tasks wait for the right moment
+- Retry classification — engine-reported retryability plus permanent-failure
+  markers (404/410/auth, no-format) stop auto-retry from wasting attempts
+- Widget v2 — three live task rows with per-task progress bars on the widget
+- LAN sharing — local HTTP server (random-token URLs, loopback-tested) with a
+  QR code in Library > Share on Wi-Fi, serving finished downloads to any
+  device on the network
+- RSS feeds — RSS 2.0 + Atom parser, feed store, Home feeds card with
+  auto-queue per feed, scan-now, and background auto-queue via the
+  maintenance worker (opt-in setting)
+- Completion broadcast — opt-in package broadcast with id/title/path extras
+  for automation apps
 - Night schedule — pause/resume the queue between configured hours
 - Segments live view — SegmentBar per task driven by SegmentProgress events
 - Retry policy — auto-retry with exponential backoff, 3-attempt budget
@@ -53,13 +58,13 @@ impact/effort. Shipped items marked.
 - Widget + quick tile — queue glance widget, QS tile to pause/resume all
 - Export/import — JSON backup of the queue from Settings > Data
 - Per-task completion notifications (opt-in setting, opens the app)
+- Torrent engine — libtorrent4j-based fetch/download with graceful fallback
+- yt-dlp self-install — downloads the official binary per ABI, checksum-
+  verified, with release metadata surfaced in Settings
 
 ## Big swings (high effort, differentiators)
-13. **Local HTTP sharing** — serve finished downloads on LAN with a QR code.
-14. **RSS/podcast feeds** — auto-queue new episodes.
-15. **Bridge protocol** — optional desktop companion for remote queueing.
-16. **Scriptable hooks** — on-complete broadcast intents (e.g. automation apps).
-17. **Multi-part video merging** — HLS/DASH segment downloads with ffmpeg concat.
+13. **Bridge protocol** — optional desktop companion for remote queueing.
+14. **Multi-part video merging** — HLS/DASH segment downloads with ffmpeg concat.
 
 ## UX polish backlog
 - Drag-to-reorder queue with pinned priority (needs a priority column in DB)

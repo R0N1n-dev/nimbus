@@ -77,20 +77,32 @@ class DownloadService : Service() {
                 if (active.isEmpty() && tasks.none { it.status == TaskStatus.QUEUED }) {
                     stopSelf()
                 }
-                QueueWidget.update(this@DownloadService, active.size, speed)
+                QueueWidget.update(this@DownloadService, active)
             }
         }
         serviceScope.launch {
             val startedAt = System.currentTimeMillis()
             container.downloadRepository.observeByStatus(setOf(TaskStatus.COMPLETED)).collect { tasks ->
-                val enabled = runCatching {
-                    container.settingsRepository.settings.first().notificationsPerTask
-                }.getOrDefault(false)
-                if (!enabled) return@collect
+                val settings = runCatching {
+                    container.settingsRepository.settings.first()
+                }.getOrNull() ?: return@collect
                 tasks.filter { (it.completedAt ?: 0L) >= startedAt && it.id !in notifiedCompletions }
                     .forEach { task ->
                         notifiedCompletions.add(task.id)
-                        notificationManager.notify((task.id + 1000).toInt(), buildCompletionNotification(task))
+                        if (settings.notificationsPerTask) {
+                            notificationManager.notify(
+                                (task.id + 1000).toInt(),
+                                buildCompletionNotification(task),
+                            )
+                        }
+                        if (settings.broadcastOnComplete) {
+                            sendBroadcast(
+                                Intent(ACTION_DOWNLOAD_COMPLETE)
+                                    .putExtra(EXTRA_ID, task.id)
+                                    .putExtra(EXTRA_TITLE, task.title.ifEmpty { task.fileName ?: task.url })
+                                    .putExtra(EXTRA_PATH, task.destinationPath),
+                            )
+                        }
                     }
             }
         }
@@ -169,6 +181,11 @@ class DownloadService : Service() {
     }
 
     companion object {
+        const val ACTION_DOWNLOAD_COMPLETE = "com.nimbus.downloader.action.DOWNLOAD_COMPLETE"
+        const val EXTRA_ID = "com.nimbus.downloader.extra.ID"
+        const val EXTRA_TITLE = "com.nimbus.downloader.extra.TITLE"
+        const val EXTRA_PATH = "com.nimbus.downloader.extra.PATH"
+
         private const val CHANNEL_ID = "nimbus_downloads"
         private const val COMPLETE_CHANNEL_ID = "nimbus_complete"
         private const val NOTIFICATION_ID = 41

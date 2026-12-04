@@ -54,6 +54,8 @@ data class SettingsSnapshot(
     val sequentialByDefault: Boolean = false,
     val appLockEnabled: Boolean = false,
     val notificationsPerTask: Boolean = false,
+    val broadcastOnComplete: Boolean = false,
+    val rssAutoQueue: Boolean = false,
     val adBlockEnabled: Boolean = true,
     val ytDlpPath: String? = null,
     val onboardingDone: Boolean = false,
@@ -81,6 +83,8 @@ interface SettingsRepository {
     suspend fun setSequentialByDefault(enabled: Boolean)
     suspend fun setAppLock(enabled: Boolean)
     suspend fun setPerTaskNotifications(enabled: Boolean)
+    suspend fun setBroadcastOnComplete(enabled: Boolean)
+    suspend fun setRssAutoQueue(enabled: Boolean)
     suspend fun setAdBlock(enabled: Boolean)
     suspend fun setYtDlpPath(path: String?)
     suspend fun setOnboardingDone(done: Boolean)

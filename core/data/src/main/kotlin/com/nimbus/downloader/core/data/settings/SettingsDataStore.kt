@@ -38,6 +38,8 @@ class SettingsDataStore constructor(
         val sequential = booleanPreferencesKey("sequential_default")
         val appLock = booleanPreferencesKey("app_lock")
         val perTaskNotifications = booleanPreferencesKey("per_task_notifications")
+        val broadcastComplete = booleanPreferencesKey("broadcast_complete")
+        val rssAutoQueue = booleanPreferencesKey("rss_auto_queue")
         val adBlock = booleanPreferencesKey("ad_block")
         val ytDlpPath = stringPreferencesKey("ytdlp_path")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
@@ -67,6 +69,8 @@ class SettingsDataStore constructor(
             sequentialByDefault = prefs[Keys.sequential] ?: defaults.sequentialByDefault,
             appLockEnabled = prefs[Keys.appLock] ?: defaults.appLockEnabled,
             notificationsPerTask = prefs[Keys.perTaskNotifications] ?: defaults.notificationsPerTask,
+            broadcastOnComplete = prefs[Keys.broadcastComplete] ?: defaults.broadcastOnComplete,
+            rssAutoQueue = prefs[Keys.rssAutoQueue] ?: defaults.rssAutoQueue,
             adBlockEnabled = prefs[Keys.adBlock] ?: defaults.adBlockEnabled,
             ytDlpPath = prefs[Keys.ytDlpPath]?.takeIf { it.isNotBlank() },
             onboardingDone = prefs[Keys.onboardingDone] ?: defaults.onboardingDone,
@@ -103,6 +107,12 @@ class SettingsDataStore constructor(
     override suspend fun setAppLock(enabled: Boolean) = edit { it[Keys.appLock] = enabled }
     override suspend fun setPerTaskNotifications(enabled: Boolean) =
         edit { it[Keys.perTaskNotifications] = enabled }
+
+    override suspend fun setBroadcastOnComplete(enabled: Boolean) =
+        edit { it[Keys.broadcastComplete] = enabled }
+
+    override suspend fun setRssAutoQueue(enabled: Boolean) =
+        edit { it[Keys.rssAutoQueue] = enabled }
 
     override suspend fun setAdBlock(enabled: Boolean) = edit { it[Keys.adBlock] = enabled }
 
