@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
 import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.repository.ThemeMode
@@ -37,6 +39,11 @@ class SettingsDataStore constructor(
         val appLock = booleanPreferencesKey("app_lock")
         val perTaskNotifications = booleanPreferencesKey("per_task_notifications")
         val adBlock = booleanPreferencesKey("ad_block")
+        val ytDlpPath = stringPreferencesKey("ytdlp_path")
+        val onboardingDone = booleanPreferencesKey("onboarding_done")
+        val connFile = intPreferencesKey("conn_file")
+        val connVideo = intPreferencesKey("conn_video")
+        val connTorrent = intPreferencesKey("conn_torrent")
     }
 
     private val defaults = SettingsSnapshot()
@@ -58,6 +65,13 @@ class SettingsDataStore constructor(
             appLockEnabled = prefs[Keys.appLock] ?: defaults.appLockEnabled,
             notificationsPerTask = prefs[Keys.perTaskNotifications] ?: defaults.notificationsPerTask,
             adBlockEnabled = prefs[Keys.adBlock] ?: defaults.adBlockEnabled,
+            ytDlpPath = prefs[Keys.ytDlpPath]?.takeIf { it.isNotBlank() },
+            onboardingDone = prefs[Keys.onboardingDone] ?: defaults.onboardingDone,
+            perProtocolLimits = mapOf(
+                DownloadType.FILE to (prefs[Keys.connFile] ?: defaults.defaultConnections),
+                DownloadType.VIDEO to (prefs[Keys.connVideo] ?: defaults.defaultConnections),
+                DownloadType.TORRENT to (prefs[Keys.connTorrent] ?: 1),
+            ),
         )
     }
 
@@ -85,6 +99,22 @@ class SettingsDataStore constructor(
         edit { it[Keys.perTaskNotifications] = enabled }
 
     override suspend fun setAdBlock(enabled: Boolean) = edit { it[Keys.adBlock] = enabled }
+
+    override suspend fun setYtDlpPath(path: String?) = edit { prefs ->
+        if (path.isNullOrBlank()) prefs.remove(Keys.ytDlpPath) else prefs[Keys.ytDlpPath] = path.trim()
+    }
+
+    override suspend fun setOnboardingDone(done: Boolean) =
+        edit { it[Keys.onboardingDone] = done }
+
+    override suspend fun setProtocolConnections(type: DownloadType, count: Int) = edit { prefs ->
+        val key = when (type) {
+            DownloadType.FILE -> Keys.connFile
+            DownloadType.VIDEO -> Keys.connVideo
+            DownloadType.TORRENT -> Keys.connTorrent
+        }
+        prefs[key] = count.coerceIn(1, 128)
+    }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.dataStore.edit { block(it) }

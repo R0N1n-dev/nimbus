@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +41,13 @@ import com.nimbus.downloader.di.AppContainer
 import com.nimbus.downloader.di.appContainer
 import com.nimbus.downloader.ui.browser.BrowserScreen
 import com.nimbus.downloader.ui.components.DetailSheet
+import com.nimbus.downloader.ui.components.OnboardingScreen
 import com.nimbus.downloader.ui.downloads.DownloadsScreen
 import com.nimbus.downloader.ui.home.HomeScreen
 import com.nimbus.downloader.ui.library.LibraryScreen
 import com.nimbus.downloader.ui.settings.SettingsScreen
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
@@ -60,6 +63,7 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = SettingsSnapshot())
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     NimbusTheme(
         mode = when (settings.themeMode) {
             ThemeMode.SYSTEM -> NimbusThemeMode.SYSTEM
@@ -68,6 +72,40 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
         },
         amoled = settings.amoled,
     ) {
+        if (settings.useDynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val context = LocalContext.current
+            val dark = when (settings.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            MaterialTheme(
+                colorScheme = if (dark) {
+                    androidx.compose.material3.dynamicDarkColorScheme(context)
+                } else {
+                    androidx.compose.material3.dynamicLightColorScheme(context)
+                },
+            ) {
+                NimbusContent(container, settings, scope, onActiveDownloadsChanged)
+            }
+        } else {
+            NimbusContent(container, settings, scope, onActiveDownloadsChanged)
+        }
+    }
+}
+
+@Composable
+private fun NimbusContent(
+    container: AppContainer,
+    settings: SettingsSnapshot,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onActiveDownloadsChanged: (Boolean) -> Unit,
+) {
+    if (!settings.onboardingDone) {
+        OnboardingScreen(
+            onDone = { scope.launch { container.settingsRepository.setOnboardingDone(true) } },
+        )
+    } else {
         LockGate(enabled = settings.appLockEnabled) {
             AppScaffold(
                 container = container,

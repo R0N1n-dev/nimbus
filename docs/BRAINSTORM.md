@@ -18,18 +18,23 @@ impact/effort. Shipped items marked.
   speed cap presets, clipboard capture, auto-retry, app lock, sequential
   torrents, torrent Wi-Fi-only
 - Flat-pastel design system, Manrope variable type, springy micro-interactions
+- Onboarding walkthrough (share-target, engine, security) with first-launch gate
+- Task cards: live ETA, video thumbnails (Coil), completion haptic
+- Batch import — paste many links at once → multi-add with summary snackbar
+- Per-protocol connection limits (file/video) wired to engine + settings UI
+- Format picker in the detail sheet (resolution · container · size · fps)
+- yt-dlp path setting — engine activates when a binary path is provided
+- Undo snackbar on removals, dynamic-color (Material You) option
+- Home ring flourish at 100%, drag-handle-free queue polish
 
 ## Next up (high impact, low–medium effort)
-1. **Full yt-dlp integration** — bundle yt-dlp/ffmpeg binaries per-ABI,
-   format picker sheet with resolution/bitrate/size, thumbnail cards, muxing.
+1. **Bundle yt-dlp binaries** — ship yt-dlp/ffmpeg per-ABI so video extraction
+   works out of the box (path setting + format picker + graceful fallback
+   already shipped; needs the actual binaries, not verifiable in sandbox).
 2. **Torrent engine** — libtorrent4j (JNI) or a pure-JVM client: piece-level
    progress, file selection, sequential streaming, tracker management. The
    interface already exists (TorrentEngine) with graceful fallback.
-3. **Batch import** — paste multiple links (one per line) → multi-add with
-   per-link type detection.
-4. **Per-protocol connection defaults** — snapshot already carries
-   perProtocolLimits; wire the UI.
-5. **Download categories & destination picker** — Movies/Music/Documents/Other
+3. **Download categories & destination picker** — Movies/Music/Documents/Other
    with MediaStore-relative paths and per-category defaults.
 
 ## Mid-term (medium effort, big UX wins)
@@ -54,9 +59,5 @@ impact/effort. Shipped items marked.
 17. **Multi-part video merging** — HLS/DASH segment downloads with ffmpeg concat.
 
 ## UX polish backlog
-- Haptic tick on segment completion; springy ring flourish at 100%
-- Drag-to-reorder queue with pinned priority
-- Undo snackbar for removals (currently instant delete)
-- Per-task ETA with confidence band (speed stddev)
-- Onboarding: 3-card walkthrough of share-target + clipboard capture
-- Dynamic-color option (setting exists) → derive palette from wallpaper
+- Drag-to-reorder queue with pinned priority (needs a priority column in DB)
+- Per-task ETA with confidence band (speed stddev; plain ETA shipped)

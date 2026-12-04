@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.di.AppContainer
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -21,6 +23,11 @@ enum class QueueFilter(val label: String) {
 class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
 
     val filter = MutableStateFlow(QueueFilter.ALL)
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val events = _events.asSharedFlow()
+
+    private var lastRemoved: DownloadTask? = null
 
     val tasks: StateFlow<List<DownloadTask>> =
         combine(container.downloadRepository.observeAll(), filter) { all, selected ->
@@ -53,7 +60,19 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun resume(id: Long) = viewModelScope.launch { container.downloadRepository.resume(id) }
 
-    fun remove(id: Long) = viewModelScope.launch { container.downloadRepository.remove(id) }
+    fun remove(id: Long) = viewModelScope.launch {
+        lastRemoved = container.downloadRepository.get(id)
+        container.downloadRepository.remove(id)
+        _events.tryEmit("Removed from queue")
+    }
+
+    fun undoRemove() = viewModelScope.launch {
+        lastRemoved?.let { task ->
+            container.downloadRepository.update(task)
+            _events.tryEmit("Restored")
+        }
+        lastRemoved = null
+    }
 
     fun pauseAll() = viewModelScope.launch { container.downloadRepository.pauseAll() }
 

@@ -2,6 +2,7 @@ package com.nimbus.downloader.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
 import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.repository.ThemeMode
@@ -34,4 +35,14 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setSequentialByDefault(enabled: Boolean) = viewModelScope.launch { repository.setSequentialByDefault(enabled) }
 
     fun setTorrentWifiOnly(enabled: Boolean) = viewModelScope.launch { repository.setTorrentWifiOnly(enabled) }
+
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { repository.setDynamicColor(enabled) }
+
+    fun setYtDlpPath(path: String?) = viewModelScope.launch {
+        repository.setYtDlpPath(path?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
+    fun setProtocolConnections(type: DownloadType, count: Int) = viewModelScope.launch {
+        repository.setProtocolConnections(type, count)
+    }
 }

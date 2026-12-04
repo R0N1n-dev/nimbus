@@ -15,8 +15,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -35,8 +40,17 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
     val viewModel: DownloadsViewModel = viewModel { DownloadsViewModel(container) }
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
 
-    Column(Modifier.fillMaxSize()) {
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { message ->
+            val result = snackbar.showSnackbar(message, actionLabel = "Undo")
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove()
+        }
+    }
+
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
         LargeTopBar(
             title = "Queue",
             subtitle = "${tasks.size} shown",
@@ -108,5 +122,12 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
                 }
             }
         }
+        }
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
+        )
     }
 }

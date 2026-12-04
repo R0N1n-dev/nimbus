@@ -222,9 +222,10 @@ class DownloadCoordinator(
     }
 
     private fun pickFormat(details: com.nimbus.downloader.core.domain.model.VideoDetails) =
-        details.formats
-            .filter { it.directUrl != null }
-            .sortedWith(
+        details.formats.firstOrNull { it.id == details.selectedFormatId && it.directUrl != null }
+            ?: details.formats
+                .filter { it.directUrl != null }
+                .sortedWith(
                 compareByDescending<com.nimbus.downloader.core.domain.model.MediaFormat> { it.kind == MediaKind.VIDEO }
                     .thenByDescending { it.height ?: 0 }
                     .thenByDescending { it.filesizeBytes ?: 0L },

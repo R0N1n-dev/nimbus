@@ -24,7 +24,7 @@ class AddDownloadUseCase(
         val type = LinkParser.detectType(parsed)
         val connections = when (type) {
             DownloadType.TORRENT -> 1
-            else -> snapshot.defaultConnections
+            else -> snapshot.perProtocolLimits[type] ?: snapshot.defaultConnections
         }
         val constraint = if (type == DownloadType.TORRENT && snapshot.torrentWifiOnly) {
             com.nimbus.downloader.core.domain.model.NetworkConstraint.WIFI_ONLY

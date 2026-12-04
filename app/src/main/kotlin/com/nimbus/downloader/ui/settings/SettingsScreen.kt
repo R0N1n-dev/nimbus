@@ -13,7 +13,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,10 +26,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nimbus.downloader.core.designsystem.components.ColumnCard
 import com.nimbus.downloader.core.designsystem.components.LargeTopBar
+import com.nimbus.downloader.core.designsystem.components.PillButton
 import com.nimbus.downloader.core.designsystem.components.SectionHeader
 import com.nimbus.downloader.core.designsystem.components.SoftChip
 import com.nimbus.downloader.core.designsystem.format.Format
 import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
+import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.repository.ThemeMode
 import com.nimbus.downloader.di.appContainer
@@ -35,6 +41,10 @@ fun SettingsScreen() {
     val container = LocalContext.current.appContainer
     val viewModel: SettingsViewModel = viewModel { SettingsViewModel(container.settingsRepository) }
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    var ytDlpDraft by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(snapshot.ytDlpPath) {
+        snapshot.ytDlpPath?.let { if (ytDlpDraft != it) ytDlpDraft = it }
+    }
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
 
@@ -66,6 +76,12 @@ fun SettingsScreen() {
                             checked = snapshot.amoled,
                             onChange = viewModel::setAmoled,
                         )
+                        ToggleRow(
+                            title = "Dynamic color",
+                            description = "Tint Nimbus with your wallpaper palette",
+                            checked = snapshot.useDynamicColor,
+                            onChange = viewModel::setDynamicColor,
+                        )
                     }
                 }
             }
@@ -95,6 +111,51 @@ fun SettingsScreen() {
                             onChange = viewModel::setSpeedCap,
                         )
                     }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "PROTOCOL SPEEDS")
+                ColumnCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SliderSetting(
+                            title = "File connections",
+                            valueText = (snapshot.perProtocolLimits[DownloadType.FILE]
+                                ?: snapshot.defaultConnections).toString(),
+                            value = (snapshot.perProtocolLimits[DownloadType.FILE]
+                                ?: snapshot.defaultConnections).toFloat(),
+                            range = 1f..64f,
+                            steps = 15,
+                            onChange = { viewModel.setProtocolConnections(DownloadType.FILE, it.toInt()) },
+                        )
+                        SliderSetting(
+                            title = "Video connections",
+                            valueText = (snapshot.perProtocolLimits[DownloadType.VIDEO]
+                                ?: snapshot.defaultConnections).toString(),
+                            value = (snapshot.perProtocolLimits[DownloadType.VIDEO]
+                                ?: snapshot.defaultConnections).toFloat(),
+                            range = 1f..64f,
+                            steps = 15,
+                            onChange = { viewModel.setProtocolConnections(DownloadType.VIDEO, it.toInt()) },
+                        )
+                        androidx.compose.material3.Text(
+                            text = "Torrents use a single connection per piece stream.",
+                            style = type.bodySmall,
+                            color = palette.inkMuted,
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "VIDEO EXTRACTION")
+                ColumnCard(Modifier.fillMaxWidth()) {
+                    YtDlpField(
+                        value = ytDlpDraft,
+                        saved = snapshot.ytDlpPath,
+                        onSave = viewModel::setYtDlpPath,
+                        onDraft = { ytDlpDraft = it },
+                    )
                 }
             }
 
@@ -246,6 +307,66 @@ private fun SpeedCapSetting(
                     label = label,
                     selected = snapshot.globalSpeedCapBps == bps,
                     onClick = { onChange(bps) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YtDlpField(
+    value: String,
+    saved: String?,
+    onSave: (String?) -> Unit,
+    onDraft: (String) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.material3.Text(
+            text = "yt-dlp binary path",
+            style = type.titleSmall,
+            color = palette.ink,
+        )
+        androidx.compose.material3.Text(
+            text = "Point Nimbus at a yt-dlp binary to unlock 1000+ video sites. Leave empty to download direct links only.",
+            style = type.bodySmall,
+            color = palette.inkMuted,
+        )
+        ColumnCard(Modifier.fillMaxWidth(), outlined = true) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onDraft,
+                singleLine = true,
+                textStyle = type.mono.copy(color = palette.ink),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            androidx.compose.material3.Text(
+                                text = "/data/local/tmp/yt-dlp",
+                                style = type.mono,
+                                color = palette.inkMuted.copy(alpha = 0.5f),
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(
+                label = "Save",
+                onClick = { onSave(value.ifBlank { null }) },
+            )
+            if (saved != null) {
+                androidx.compose.material3.Text(
+                    text = "Active: $saved",
+                    style = type.bodySmall,
+                    color = palette.mintDeep,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

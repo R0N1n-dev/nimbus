@@ -80,7 +80,7 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
         task.videoDetails?.let { video ->
             video.uploader?.let { DetailRow("Uploader", it) }
             if (video.durationSeconds != null) DetailRow("Duration", Format.duration(video.durationSeconds))
-            if (video.formats.isNotEmpty()) DetailRow("Formats", video.formats.size.toString())
+            if (video.formats.isNotEmpty()) FormatPicker(task = task, video = video)
         }
         task.torrentDetails?.let { torrent ->
             DetailRow("Info hash", torrent.infoHash ?: "—")
@@ -136,6 +136,61 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
                     }
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun FormatPicker(
+    task: DownloadTask,
+    video: com.nimbus.downloader.core.domain.model.VideoDetails,
+) {
+    val container = LocalContext.current.appContainer
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.Text(
+            text = "Format",
+            style = type.label,
+            color = palette.inkFaint,
+        )
+        val choices = video.formats.filter { it.directUrl != null }.take(10)
+        if (choices.size < 2) {
+            androidx.compose.material3.Text(
+                text = video.formats.size.toString(),
+                style = type.body,
+                color = palette.ink,
+            )
+        } else {
+            choices.forEach { format ->
+                val selected = format.id == video.selectedFormatId
+                com.nimbus.downloader.core.designsystem.components.SoftCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    outlined = true,
+                    onClick = {
+                        scope.launch {
+                            container.downloadRepository.update(
+                                task.copy(videoDetails = video.copy(selectedFormatId = format.id)),
+                            )
+                        }
+                    },
+                ) {
+                    androidx.compose.material3.Text(
+                        text = listOf(
+                            format.label,
+                            format.container,
+                            format.filesizeBytes?.let { Format.bytes(it) },
+                            format.fps?.let { "${it.toInt()}fps" },
+                        ).filterNotNull().joinToString(" · "),
+                        style = type.bodySmall,
+                        color = if (selected) palette.mintDeep else palette.ink,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            }
         }
     }
 }

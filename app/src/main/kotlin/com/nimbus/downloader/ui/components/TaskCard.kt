@@ -12,7 +12,19 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,19 +59,38 @@ fun TaskCard(
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
     val accent = accentFor(task.type)
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(task.status) {
+        if (task.status == TaskStatus.COMPLETED) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
     val progress = if (task.totalBytes > 0) {
         (task.downloadedBytes.toFloat() / task.totalBytes).coerceIn(0f, 1f)
     } else {
         0f
     }
+    val thumbnailUrl = task.videoDetails?.thumbnailUrl
 
     SoftCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
-        IconTile(
-            icon = typeIcon(task.type),
-            container = containerFor(task.type),
-            tint = accent,
-            modifier = Modifier.padding(start = 16.dp),
-        )
+        if (thumbnailUrl != null) {
+            AsyncImage(
+                model = thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .padding(start = 16.dp)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+        } else {
+            IconTile(
+                icon = typeIcon(task.type),
+                container = containerFor(task.type),
+                tint = accent,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -76,6 +107,9 @@ fun TaskCard(
                 }
                 if (task.status == TaskStatus.DOWNLOADING && task.speedBps > 0) {
                     Stat(Format.speed(task.speedBps), color = accent)
+                }
+                if (task.status == TaskStatus.DOWNLOADING && task.speedBps > 0 && task.totalBytes > task.downloadedBytes) {
+                    Stat(Format.eta((task.totalBytes - task.downloadedBytes) / task.speedBps))
                 }
             }
             if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED) {

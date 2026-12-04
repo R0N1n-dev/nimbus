@@ -1,6 +1,10 @@
 package com.nimbus.downloader.ui.home
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +27,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -74,6 +80,22 @@ fun HomeScreen(
 
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
+    var ringPulse by remember { mutableStateOf(false) }
+    val ringScale by animateFloatAsState(
+        targetValue = if (ringPulse) 1.18f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "ringPulse",
+    )
+    val wasComplete = remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        val allDone = active.isNotEmpty() && active.all { it.status == TaskStatus.COMPLETED }
+        if (allDone && !wasComplete.value) {
+            ringPulse = true
+            kotlinx.coroutines.delay(650)
+            ringPulse = false
+        }
+        wasComplete.value = allDone
+    }
     val totalSpeed = active.sumOf { it.speedBps }
     val overallProgress = if (active.isEmpty()) {
         0f
@@ -139,6 +161,10 @@ fun HomeScreen(
                     ) {
                         ProgressRing(
                             progress = overallProgress,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = ringScale
+                                scaleY = ringScale
+                            },
                             centerContent = {
                                 androidx.compose.material3.Text(
                                     text = Format.percent(overallProgress),
@@ -203,6 +229,7 @@ fun HomeScreen(
 @Composable
 private fun ProtocolBadge(parsed: ParsedLink?) {
     if (parsed == null) return
+    if (parsed is ParsedLink.Unknown) return
     val label = when (parsed) {
         is ParsedLink.VideoLink -> "Video · ${parsed.host}"
         is ParsedLink.DirectLink -> "Direct file"

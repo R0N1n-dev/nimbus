@@ -64,7 +64,10 @@ class AppContainer(private val appContext: Context) {
     }
 
     val videoEngine: VideoExtractionEngine by lazy {
-        YtDlpVideoEngine(binaryPath = null, directEngine = directEngine)
+        val configuredPath = runCatching {
+            kotlinx.coroutines.runBlocking { settingsRepository.current().ytDlpPath }
+        }.getOrNull()
+        YtDlpVideoEngine(binaryPath = configuredPath, directEngine = directEngine)
     }
 
     val torrentEngine: TorrentEngine by lazy {

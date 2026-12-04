@@ -1,8 +1,8 @@
 package com.nimbus.downloader.core.domain.repository
 
 import com.nimbus.downloader.core.domain.model.ChecksumSpec
-import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.DownloadType
+import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.NetworkConstraint
 import com.nimbus.downloader.core.domain.model.TaskStatus
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +55,8 @@ data class SettingsSnapshot(
     val appLockEnabled: Boolean = false,
     val notificationsPerTask: Boolean = false,
     val adBlockEnabled: Boolean = true,
+    val ytDlpPath: String? = null,
+    val onboardingDone: Boolean = false,
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -77,6 +79,9 @@ interface SettingsRepository {
     suspend fun setAppLock(enabled: Boolean)
     suspend fun setPerTaskNotifications(enabled: Boolean)
     suspend fun setAdBlock(enabled: Boolean)
+    suspend fun setYtDlpPath(path: String?)
+    suspend fun setOnboardingDone(done: Boolean)
+    suspend fun setProtocolConnections(type: DownloadType, count: Int)
 }
 
 interface CredentialRepository {
