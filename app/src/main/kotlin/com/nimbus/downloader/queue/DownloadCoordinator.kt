@@ -11,6 +11,9 @@ import com.nimbus.downloader.core.domain.model.MediaKind
 import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.core.domain.repository.DownloadRepository
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
+import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
+import com.nimbus.downloader.core.domain.retry.ExponentialBackoff
+import com.nimbus.downloader.core.domain.schedule.ScheduleWindow
 import com.nimbus.downloader.core.data.storage.MediaStoreWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -18,6 +21,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -36,14 +43,27 @@ class DownloadCoordinator(
     private val jobs = ConcurrentHashMap<Long, Job>()
     private var supervisorJob: Job? = null
 
+    private val liveSegments = ConcurrentHashMap<Long, ConcurrentHashMap<Int, Float>>()
+    private val _segmentFractions = MutableStateFlow<Map<Long, List<Float>>>(emptyMap())
+    val segmentFractions: StateFlow<Map<Long, List<Float>>> = _segmentFractions.asStateFlow()
+
+    private val retryAttempts = ConcurrentHashMap<Long, Int>()
+    private val backoff = ExponentialBackoff(maxAttempts = MAX_AUTO_RETRIES)
+
+    @Volatile
+    private var autoPausedBySchedule = false
+
     fun start() {
         if (supervisorJob?.isActive == true) return
         supervisorJob = scope.launch {
             combine(reconcilableTasks(), settings.settings) { tasks, snapshot ->
-                tasks to snapshot.maxConcurrent
+                tasks to snapshot
             }
                 .distinctUntilChanged()
-                .collect { (tasks, maxConcurrent) -> reconcile(tasks, maxConcurrent) }
+                .collect { (tasks, snapshot) ->
+                    applySchedule(snapshot)
+                    reconcile(tasks, snapshot.maxConcurrent)
+                }
         }
     }
 
@@ -56,6 +76,7 @@ class DownloadCoordinator(
 
     suspend fun cancelTask(id: Long) {
         jobs.remove(id)?.cancel()
+        clearSegments(id)
         repository.updateStatus(id, TaskStatus.PAUSED, "Cancelled")
     }
 
@@ -80,6 +101,26 @@ class DownloadCoordinator(
             .forEach { task ->
                 jobs[task.id] = scope.launch { runTask(task) }
             }
+    }
+
+    private suspend fun applySchedule(snapshot: SettingsSnapshot) {
+        val inWindow = ScheduleWindow.isWithin(
+            nowHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+            startHour = snapshot.nightStartHour,
+            endHour = snapshot.nightEndHour,
+            enabled = snapshot.nightScheduleEnabled,
+        )
+        when {
+            !inWindow && !autoPausedBySchedule -> {
+                autoPausedBySchedule = true
+                repository.pauseAll()
+            }
+
+            inWindow && autoPausedBySchedule -> {
+                autoPausedBySchedule = false
+                repository.resumeAll()
+            }
+        }
     }
 
     private suspend fun runTask(task: DownloadTask) {
@@ -122,6 +163,8 @@ class DownloadCoordinator(
                     }
 
                     is EngineEvent.Completed -> {
+                        retryAttempts.remove(task.id)
+                        clearSegments(task.id)
                         val published = publishResult(task, event.filePath)
                         repository.get(task.id)?.let { current ->
                             repository.update(
@@ -141,7 +184,13 @@ class DownloadCoordinator(
                         finalError = event.reason
                     }
 
-                    is EngineEvent.SegmentProgress -> Unit
+                    is EngineEvent.SegmentProgress -> {
+                        val length = (event.rangeEnd - event.rangeStart).coerceAtLeast(1L)
+                        liveSegments.getOrPut(task.id) { ConcurrentHashMap() }[event.segmentIndex] =
+                            (event.writtenBytes.toFloat() / length).coerceIn(0f, 1f)
+                        _segmentFractions.value = _segmentFractions.value +
+                            (task.id to liveSegments[task.id]?.values?.toList().orEmpty())
+                    }
                 }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -150,9 +199,35 @@ class DownloadCoordinator(
             finalError = error.message ?: error.javaClass.simpleName
         }
         finalError?.let { reason ->
-            runCatching { repository.updateStatus(task.id, TaskStatus.FAILED, reason) }
+            clearSegments(task.id)
+            val snapshot = runCatching { settings.current() }.getOrNull()
+            val attempts = retryAttempts[task.id] ?: 0
+            if (snapshot?.autoRetry == true && attempts < MAX_AUTO_RETRIES) {
+                retryAttempts[task.id] = attempts + 1
+                repository.updateStatus(task.id, TaskStatus.FAILED, reason)
+                scope.launch {
+                    delay(backoff.nextDelayMs(attempts).coerceAtLeast(0L))
+                    repository.get(task.id)?.let { current ->
+                        if (current.status == TaskStatus.FAILED) {
+                            repository.updateStatus(
+                                task.id,
+                                TaskStatus.QUEUED,
+                                "Retry ${attempts + 1}/$MAX_AUTO_RETRIES \u2014 $reason",
+                            )
+                        }
+                    }
+                }
+            } else {
+                retryAttempts.remove(task.id)
+                runCatching { repository.updateStatus(task.id, TaskStatus.FAILED, reason) }
+            }
         }
         jobs.remove(task.id)
+    }
+
+    private fun clearSegments(id: Long) {
+        liveSegments.remove(id)
+        _segmentFractions.value = _segmentFractions.value - id
     }
 
     private suspend fun publishResult(task: DownloadTask, stagedPath: String): String? {
@@ -234,6 +309,7 @@ class DownloadCoordinator(
 
     companion object {
         private const val PROGRESS_WRITE_INTERVAL_MS = 700L
+        private const val MAX_AUTO_RETRIES = 3
     }
 }
 

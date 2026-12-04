@@ -57,6 +57,9 @@ data class SettingsSnapshot(
     val adBlockEnabled: Boolean = true,
     val ytDlpPath: String? = null,
     val onboardingDone: Boolean = false,
+    val nightScheduleEnabled: Boolean = false,
+    val nightStartHour: Int = 22,
+    val nightEndHour: Int = 7,
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -82,6 +85,7 @@ interface SettingsRepository {
     suspend fun setYtDlpPath(path: String?)
     suspend fun setOnboardingDone(done: Boolean)
     suspend fun setProtocolConnections(type: DownloadType, count: Int)
+    suspend fun setNightSchedule(enabled: Boolean, startHour: Int, endHour: Int)
 }
 
 interface CredentialRepository {

@@ -36,20 +36,23 @@ impact/effort. Shipped items marked.
    interface already exists (TorrentEngine) with graceful fallback.
 3. **Download categories & destination picker** — Movies/Music/Documents/Other
    with MediaStore-relative paths and per-category defaults.
+4. **Muxing** — merge separate video/audio formats with the bundled ffmpeg.
 
 ## Mid-term (medium effort, big UX wins)
-6. **Scheduler** — "download at night" windows, Wi-Fi-only and charging-only
-   constraints (NetworkConstraint enum already supports them).
-7. **Segments live view** — SegmentBar per task driven by SegmentProgress
-   events (event type exists; UI hook ready).
-8. **Retry policy engine** — exponential backoff per task, auto-retry budget,
-   distinguish retryable (timeout/5xx) from permanent (404/410) failures.
-9. **Clipboard watcher** — a real ClipboardManager listener + gentle bubble
-   instead of passive detection.
-10. **Widget + quick tile** — queue glance widget, QS tile to pause/resume all.
-11. **Export/import** — JSON backup of queue + settings; aria2/wget-compatible
-   export for desktop interop.
-12. **Per-task completion notifications** with open action (setting exists).
+6. **Scheduler** — charging-only / mobile-data constraints per task
+   (NetworkConstraint enum already supports them; night hours shipped).
+7. **Retry policy engine v2** — distinguish retryable (timeout/5xx) from
+   permanent (404/410) failures instead of retrying everything.
+8. **Widget v2** — task list rows, per-task pause buttons on the widget.
+
+## Shipped from mid-term
+- Night schedule — pause/resume the queue between configured hours
+- Segments live view — SegmentBar per task driven by SegmentProgress events
+- Retry policy — auto-retry with exponential backoff, 3-attempt budget
+- Clipboard watcher — on-resume detection with an "Add" snackbar bubble
+- Widget + quick tile — queue glance widget, QS tile to pause/resume all
+- Export/import — JSON backup of the queue from Settings > Data
+- Per-task completion notifications (opt-in setting, opens the app)
 
 ## Big swings (high effort, differentiators)
 13. **Local HTTP sharing** — serve finished downloads on LAN with a QR code.

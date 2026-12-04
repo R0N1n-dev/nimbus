@@ -29,6 +29,8 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
 
     private var lastRemoved: DownloadTask? = null
 
+    val segmentFractions: StateFlow<Map<Long, List<Float>>> get() = container.coordinator.segmentFractions
+
     val tasks: StateFlow<List<DownloadTask>> =
         combine(container.downloadRepository.observeAll(), filter) { all, selected ->
             when (selected) {

@@ -1,6 +1,8 @@
 package com.nimbus.downloader.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -18,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nimbus.downloader.core.designsystem.components.ColumnCard
+import com.nimbus.downloader.core.designsystem.components.GhostButton
 import com.nimbus.downloader.core.designsystem.components.LargeTopBar
 import com.nimbus.downloader.core.designsystem.components.PillButton
 import com.nimbus.downloader.core.designsystem.components.SectionHeader
@@ -39,8 +46,16 @@ import com.nimbus.downloader.di.appContainer
 @Composable
 fun SettingsScreen() {
     val container = LocalContext.current.appContainer
-    val viewModel: SettingsViewModel = viewModel { SettingsViewModel(container.settingsRepository) }
+    val appContext = LocalContext.current.applicationContext
+    val viewModel: SettingsViewModel = viewModel {
+        SettingsViewModel(container, appContext)
+    }
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { snackbar.showSnackbar(it) }
+    }
     var ytDlpDraft by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(snapshot.ytDlpPath) {
         snapshot.ytDlpPath?.let { if (ytDlpDraft != it) ytDlpDraft = it }
@@ -48,6 +63,14 @@ fun SettingsScreen() {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let(viewModel::exportQueue) }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(viewModel::importQueue) }
+
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -182,6 +205,40 @@ fun SettingsScreen() {
                             onChange = viewModel::setAppLock,
                         )
                         ToggleRow(
+                            title = "Night schedule",
+                            description = "Download only in this window",
+                            checked = snapshot.nightScheduleEnabled,
+                            onChange = {
+                                viewModel.setNightSchedule(
+                                    it,
+                                    snapshot.nightStartHour,
+                                    snapshot.nightEndHour,
+                                )
+                            },
+                        )
+                        if (snapshot.nightScheduleEnabled) {
+                            SliderSetting(
+                                title = "From",
+                                valueText = "%02d:00".format(snapshot.nightStartHour),
+                                value = snapshot.nightStartHour.toFloat(),
+                                range = 0f..23f,
+                                steps = 22,
+                                onChange = {
+                                    viewModel.setNightSchedule(true, it.toInt(), snapshot.nightEndHour)
+                                },
+                            )
+                            SliderSetting(
+                                title = "Until",
+                                valueText = "%02d:00".format(snapshot.nightEndHour),
+                                value = snapshot.nightEndHour.toFloat(),
+                                range = 0f..23f,
+                                steps = 22,
+                                onChange = {
+                                    viewModel.setNightSchedule(true, snapshot.nightStartHour, it.toInt())
+                                },
+                            )
+                        }
+                        ToggleRow(
                             title = "Sequential torrents",
                             description = "Play while downloading",
                             checked = snapshot.sequentialByDefault,
@@ -193,6 +250,29 @@ fun SettingsScreen() {
                             checked = snapshot.torrentWifiOnly,
                             onChange = viewModel::setTorrentWifiOnly,
                         )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "DATA")
+                ColumnCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        androidx.compose.material3.Text(
+                            text = "Back up your queue as JSON and restore it on any device. Imports are re-added to the queue.",
+                            style = type.bodySmall,
+                            color = palette.inkMuted,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GhostButton(
+                                label = "Export",
+                                onClick = { exportLauncher.launch("nimbus-queue.json") },
+                            )
+                            GhostButton(
+                                label = "Import",
+                                onClick = { importLauncher.launch(arrayOf("application/json")) },
+                            )
+                        }
                     }
                 }
             }
@@ -212,6 +292,13 @@ fun SettingsScreen() {
                 }
             }
         }
+    }
+    SnackbarHost(
+        hostState = snackbar,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 96.dp),
+    )
     }
 }
 

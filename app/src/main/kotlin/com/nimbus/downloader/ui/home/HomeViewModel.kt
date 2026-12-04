@@ -31,6 +31,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         .observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), emptyList())
 
+    val segmentFractions: StateFlow<Map<Long, List<Float>>> get() = container.coordinator.segmentFractions
+
+    suspend fun clipboardAllowed(): Boolean = container.settingsRepository.current().clipboardDetection
+
     init {
         viewModelScope.launch {
             SharedLinkBus.links.collect { link ->

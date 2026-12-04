@@ -14,9 +14,12 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.nimbus.downloader.MainActivity
 import com.nimbus.downloader.R
+import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.di.appContainer
 import com.nimbus.downloader.queue.DownloadCoordinator
+import com.nimbus.downloader.widget.QueueWidget
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +32,7 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var coordinator: DownloadCoordinator? = null
     private lateinit var notificationManager: NotificationManager
+    private val notifiedCompletions = mutableSetOf<Long>()
 
     override fun onCreate() {
         super.onCreate()
@@ -41,6 +45,15 @@ class DownloadService : Service() {
             ).apply {
                 description = getString(R.string.notif_channel_downloads_desc)
                 setShowBadge(false)
+            },
+        )
+        notificationManager.createNotificationChannel(
+            NotificationChannel(
+                COMPLETE_CHANNEL_ID,
+                getString(R.string.notif_channel_complete),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.notif_channel_complete_desc)
             },
         )
     }
@@ -64,6 +77,21 @@ class DownloadService : Service() {
                 if (active.isEmpty() && tasks.none { it.status == TaskStatus.QUEUED }) {
                     stopSelf()
                 }
+                QueueWidget.update(this@DownloadService, active.size, speed)
+            }
+        }
+        serviceScope.launch {
+            val startedAt = System.currentTimeMillis()
+            container.downloadRepository.observeByStatus(setOf(TaskStatus.COMPLETED)).collect { tasks ->
+                val enabled = runCatching {
+                    container.settingsRepository.settings.first().notificationsPerTask
+                }.getOrDefault(false)
+                if (!enabled) return@collect
+                tasks.filter { (it.completedAt ?: 0L) >= startedAt && it.id !in notifiedCompletions }
+                    .forEach { task ->
+                        notifiedCompletions.add(task.id)
+                        notificationManager.notify((task.id + 1000).toInt(), buildCompletionNotification(task))
+                    }
             }
         }
         return START_STICKY
@@ -105,6 +133,22 @@ class DownloadService : Service() {
             .build()
     }
 
+    private fun buildCompletionNotification(task: DownloadTask): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            task.id.toInt(),
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, COMPLETE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(getString(R.string.notif_complete_title))
+            .setContentText(task.title.ifEmpty { task.fileName ?: task.url })
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+    }
+
     private fun formatSpeed(bps: Long): String = when {
         bps >= 1 shl 20 -> "%.1f MB/s".format(bps / 1048576f)
         bps >= 1 shl 10 -> "%.0f KB/s".format(bps / 1024f)
@@ -126,6 +170,7 @@ class DownloadService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "nimbus_downloads"
+        private const val COMPLETE_CHANNEL_ID = "nimbus_complete"
         private const val NOTIFICATION_ID = 41
 
         fun start(context: Context) {

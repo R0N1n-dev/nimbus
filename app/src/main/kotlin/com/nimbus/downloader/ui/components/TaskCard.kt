@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nimbus.downloader.core.designsystem.components.FlatLinearProgress
+import com.nimbus.downloader.core.designsystem.components.SegmentBar
 import com.nimbus.downloader.core.designsystem.components.IconTile
 import com.nimbus.downloader.core.designsystem.components.RoundIconButton
 import com.nimbus.downloader.core.designsystem.components.SoftCard
@@ -55,6 +56,7 @@ fun TaskCard(
     onResume: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    segments: List<Float>? = null,
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
@@ -112,7 +114,13 @@ fun TaskCard(
                     Stat(Format.eta((task.totalBytes - task.downloadedBytes) / task.speedBps))
                 }
             }
-            if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED) {
+            if (task.status == TaskStatus.DOWNLOADING && !segments.isNullOrEmpty()) {
+                SegmentBar(
+                    segmentFractions = segments,
+                    activeColor = accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED) {
                 FlatLinearProgress(
                     progress = progress,
                     color = accent,

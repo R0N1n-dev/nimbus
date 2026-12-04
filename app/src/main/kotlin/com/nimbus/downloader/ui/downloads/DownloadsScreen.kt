@@ -39,6 +39,7 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
     val container = LocalContext.current.appContainer
     val viewModel: DownloadsViewModel = viewModel { DownloadsViewModel(container) }
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val segmentMap by viewModel.segmentFractions.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
@@ -114,6 +115,7 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
                 items(tasks, key = { it.id }) { task ->
                     TaskCard(
                         task = task,
+                        segments = segmentMap[task.id],
                         onClick = { onSelectTask(task.id) },
                         onPause = { viewModel.pause(task.id) },
                         onResume = { viewModel.resume(task.id) },

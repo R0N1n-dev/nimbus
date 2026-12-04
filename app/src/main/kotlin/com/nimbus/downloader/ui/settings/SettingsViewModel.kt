@@ -1,20 +1,38 @@
 package com.nimbus.downloader.ui.settings
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nimbus.downloader.core.domain.model.DownloadType
+import com.nimbus.downloader.core.domain.repository.NewDownload
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
 import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.repository.ThemeMode
+import com.nimbus.downloader.di.AppContainer
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
-class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
+class SettingsViewModel(
+    private val container: AppContainer,
+    private val appContext: Context,
+) : ViewModel() {
+
+    private val repository: SettingsRepository = container.settingsRepository
 
     val snapshot: StateFlow<SettingsSnapshot> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), SettingsSnapshot())
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { repository.setThemeMode(mode) }
 
@@ -44,5 +62,78 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
 
     fun setProtocolConnections(type: DownloadType, count: Int) = viewModelScope.launch {
         repository.setProtocolConnections(type, count)
+    }
+
+    fun setNightSchedule(enabled: Boolean, startHour: Int, endHour: Int) = viewModelScope.launch {
+        repository.setNightSchedule(enabled, startHour, endHour)
+    }
+
+    fun exportQueue(uri: Uri) = viewModelScope.launch {
+        runCatching {
+            val tasks = container.downloadRepository.observeAll().first()
+            val settings = repository.current()
+            val taskArray = JSONArray()
+            tasks.forEach { task ->
+                taskArray.put(
+                    JSONObject()
+                        .put("url", task.url)
+                        .put("title", task.title)
+                        .put("fileName", task.fileName.orEmpty())
+                        .put("type", task.type.name)
+                        .put("connections", task.connections)
+                        .put("sequential", task.sequential),
+                )
+            }
+            val root = JSONObject()
+                .put("version", 1)
+                .put("exportedAt", System.currentTimeMillis())
+                .put("tasks", taskArray)
+                .put(
+                    "settings",
+                    JSONObject()
+                        .put("themeMode", settings.themeMode.name)
+                        .put("amoled", settings.amoled)
+                        .put("maxConcurrent", settings.maxConcurrent)
+                        .put("defaultConnections", settings.defaultConnections)
+                        .put("ytDlpPath", settings.ytDlpPath.orEmpty()),
+                )
+            val out = appContext.contentResolver.openOutputStream(uri) ?: error("Could not open destination")
+            out.use { it.write(root.toString(2).toByteArray(Charsets.UTF_8)) }
+        }.fold(
+            onSuccess = { _messages.tryEmit("Queue exported") },
+            onFailure = { _messages.tryEmit("Export failed: ${it.message}") },
+        )
+    }
+
+    fun importQueue(uri: Uri) = viewModelScope.launch {
+        runCatching {
+            val text = appContext.contentResolver.openInputStream(uri)
+                ?.bufferedReader()?.use { it.readText() }
+                ?: error("Empty file")
+            val tasks = JSONObject(text).optJSONArray("tasks") ?: JSONArray()
+            var added = 0
+            for (i in 0 until tasks.length()) {
+                val item = tasks.optJSONObject(i) ?: continue
+                val url = item.optString("url")
+                if (url.isBlank()) continue
+                val type = runCatching { DownloadType.valueOf(item.optString("type", "FILE")) }
+                    .getOrDefault(DownloadType.FILE)
+                container.downloadRepository.add(
+                    NewDownload(
+                        url = url,
+                        title = item.optString("title"),
+                        type = type,
+                        fileName = item.optString("fileName").takeIf { it.isNotBlank() },
+                        connections = item.optInt("connections", 16),
+                        sequential = item.optBoolean("sequential", false),
+                    ),
+                )
+                added += 1
+            }
+            added
+        }.fold(
+            onSuccess = { added -> _messages.tryEmit("Imported $added downloads") },
+            onFailure = { _messages.tryEmit("Import failed: ${it.message}") },
+        )
     }
 }

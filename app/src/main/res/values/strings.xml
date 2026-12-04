@@ -7,4 +7,10 @@
     <string name="notif_downloads_one">%1$s · %2$s</string>
     <string name="notif_downloads_many">%1$d active · %2$s</string>
     <string name="notif_pause_all">Pause all</string>
+    <string name="notif_channel_complete">Completed downloads</string>
+    <string name="notif_channel_complete_desc">A ping when a download finishes</string>
+    <string name="notif_complete_title">Download complete</string>
+    <string name="tile_label">Nimbus queue</string>
+    <string name="tile_active">%1$d in queue</string>
+    <string name="tile_paused">Queue paused</string>
 </resources>

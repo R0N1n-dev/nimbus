@@ -22,13 +22,18 @@ import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +41,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nimbus.downloader.core.designsystem.components.BigPasteField
@@ -54,6 +62,7 @@ import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
 import com.nimbus.downloader.core.domain.link.ParsedLink
 import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.di.appContainer
+import kotlinx.coroutines.launch
 import com.nimbus.downloader.ui.components.TaskCard
 import com.nimbus.downloader.ui.components.accentFor
 import com.nimbus.downloader.ui.components.typeLabel
@@ -70,12 +79,46 @@ fun HomeScreen(
     val link by viewModel.linkInput.collectAsStateWithLifecycle()
     val parsed by viewModel.parsing.collectAsStateWithLifecycle()
     val active by viewModel.activeTasks.collectAsStateWithLifecycle()
+    val segmentMap by viewModel.segmentFractions.collectAsStateWithLifecycle()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val clipboardScope = rememberCoroutineScope()
+    var lastClipboardHandled by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingClipboard = remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val text = clipboard.getText()?.text?.toString()?.trim().orEmpty()
+                val looksLikeLink = text.startsWith("http://") ||
+                    text.startsWith("https://") ||
+                    text.startsWith("magnet:")
+                if (looksLikeLink && text != lastClipboardHandled && text != viewModel.linkInput.value) {
+                    lastClipboardHandled = text
+                    clipboardScope.launch {
+                        if (viewModel.clipboardAllowed()) pendingClipboard.value = text
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(pendingClipboard.value) {
+        val link = pendingClipboard.value ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar("Link found in clipboard", actionLabel = "Add")
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.onLinkChanged(link)
+            viewModel.addLink()
+        }
+        pendingClipboard.value = null
     }
 
     val palette = NimbusThemeValues.palette
@@ -205,6 +248,7 @@ fun HomeScreen(
                         shown.forEach { task ->
                             TaskCard(
                                 task = task,
+                                segments = segmentMap[task.id],
                                 onClick = { onSelectTask(task.id) },
                                 onPause = { viewModel.pause(task.id) },
                                 onResume = { viewModel.resume(task.id) },

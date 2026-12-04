@@ -44,6 +44,9 @@ class SettingsDataStore constructor(
         val connFile = intPreferencesKey("conn_file")
         val connVideo = intPreferencesKey("conn_video")
         val connTorrent = intPreferencesKey("conn_torrent")
+        val nightEnabled = booleanPreferencesKey("night_enabled")
+        val nightStart = intPreferencesKey("night_start")
+        val nightEnd = intPreferencesKey("night_end")
     }
 
     private val defaults = SettingsSnapshot()
@@ -72,6 +75,9 @@ class SettingsDataStore constructor(
                 DownloadType.VIDEO to (prefs[Keys.connVideo] ?: defaults.defaultConnections),
                 DownloadType.TORRENT to (prefs[Keys.connTorrent] ?: 1),
             ),
+            nightScheduleEnabled = prefs[Keys.nightEnabled] ?: defaults.nightScheduleEnabled,
+            nightStartHour = prefs[Keys.nightStart] ?: defaults.nightStartHour,
+            nightEndHour = prefs[Keys.nightEnd] ?: defaults.nightEndHour,
         )
     }
 
@@ -114,6 +120,12 @@ class SettingsDataStore constructor(
             DownloadType.TORRENT -> Keys.connTorrent
         }
         prefs[key] = count.coerceIn(1, 128)
+    }
+
+    override suspend fun setNightSchedule(enabled: Boolean, startHour: Int, endHour: Int) = edit {
+        it[Keys.nightEnabled] = enabled
+        it[Keys.nightStart] = startHour.coerceIn(0, 23)
+        it[Keys.nightEnd] = endHour.coerceIn(0, 23)
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
