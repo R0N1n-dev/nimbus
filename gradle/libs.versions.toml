@@ -13,6 +13,8 @@ okhttp = "5.5.1"
 coil = "3.6.3"
 libtorrent4j = "2.1.0-39"
 zxing = "3.5.4"
+commonsCompress = "1.28.0"
+xz = "1.10"
 kotlinxSerialization = "1.13.0"
 coroutines = "1.11.0"
 coreKtx = "1.19.1"
@@ -55,6 +57,8 @@ libtorrent4j-android-arm64 = { group = "org.libtorrent4j", name = "libtorrent4j-
 libtorrent4j-android-x86 = { group = "org.libtorrent4j", name = "libtorrent4j-android-x86", version.ref = "libtorrent4j" }
 libtorrent4j-android-x8664 = { group = "org.libtorrent4j", name = "libtorrent4j-android-x86_64", version.ref = "libtorrent4j" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
+tukaani-xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

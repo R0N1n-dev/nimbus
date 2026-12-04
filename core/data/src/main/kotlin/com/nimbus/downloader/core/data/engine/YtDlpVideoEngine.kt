@@ -3,11 +3,13 @@ package com.nimbus.downloader.core.data.engine
 import com.nimbus.downloader.core.domain.engine.DirectDownloadEngine
 import com.nimbus.downloader.core.domain.engine.EngineEvent
 import com.nimbus.downloader.core.domain.engine.VideoExtractionEngine
+import java.io.File
 import com.nimbus.downloader.core.domain.model.MediaFormat
 import com.nimbus.downloader.core.domain.model.MediaKind
 import com.nimbus.downloader.core.domain.model.VideoDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.longOrNull
 class YtDlpVideoEngine constructor(
     private val binaryPathProvider: () -> String?,
     private val directEngine: DirectDownloadEngine,
+    private val muxer: FfmpegMuxer? = null,
 ) : VideoExtractionEngine {
 
     override val engineName: String = "yt-dlp"
@@ -99,23 +102,108 @@ class YtDlpVideoEngine constructor(
         )
     }
 
-    override fun resolveToDirect(video: VideoDetails, format: MediaFormat): Flow<EngineEvent> {
+    override fun resolveToDirect(video: VideoDetails, format: MediaFormat): Flow<EngineEvent> = flow {
         val target = format.directUrl
-            ?: return flow { emit(EngineEvent.Failed("Selected format has no direct stream URL", false)) }
-        val audio = if (format.needsMux) {
+        if (target == null) {
+            emit(EngineEvent.Failed("Selected format has no direct stream URL", false))
+            return@flow
+        }
+        val audioUrl = if (format.needsMux) {
             video.formats.firstOrNull { it.kind == MediaKind.AUDIO_ONLY && it.directUrl != null }?.directUrl
         } else {
             null
         }
-        if (format.needsMux && audio == null) {
-            return flow { emit(EngineEvent.Failed("No matching audio stream for muxing", false)) }
+        if (format.needsMux && audioUrl == null) {
+            emit(EngineEvent.Failed("No matching audio stream for muxing", false))
+            return@flow
         }
-        return directEngine.run(
+        if (audioUrl == null) {
+            emitAll(
+                downloadTrack(
+                    url = target,
+                    fileName = "${video.extractor}-${format.id}.${format.container}",
+                    connections = 16,
+                ),
+            )
+            return@flow
+        }
+        if (muxer == null || !muxer.isAvailable()) {
+            val combined = video.formats.firstOrNull { it.kind == MediaKind.VIDEO && it.directUrl != null }
+            val combinedUrl = combined?.directUrl
+            if (combinedUrl != null) {
+                emitAll(
+                    downloadTrack(
+                        url = combinedUrl,
+                        fileName = "${video.extractor}-${combined.id}.${combined.container}",
+                        connections = 16,
+                    ),
+                )
+            } else {
+                emit(
+                    EngineEvent.Failed(
+                        "Install ffmpeg in Settings to grab separate video and audio streams",
+                        false,
+                    ),
+                )
+            }
+            return@flow
+        }
+        emit(EngineEvent.MetadataReady(format.filesizeBytes ?: 0L, null, "video/mp4"))
+        val stamp = System.currentTimeMillis()
+        val videoPath = downloadTrackPath(target, "mux-$stamp-video.${format.container}", 8)
+        if (videoPath == null) {
+            emit(EngineEvent.Failed("Video track download failed", true))
+            return@flow
+        }
+        val audioPath = downloadTrackPath(audioUrl, "mux-$stamp-audio.m4a", 8)
+        if (audioPath == null) {
+            File(videoPath).delete()
+            emit(EngineEvent.Failed("Audio track download failed", true))
+            return@flow
+        }
+        val output = File(File(videoPath).parentFile, "mux-$stamp-merged.mp4")
+        muxer.mux(File(videoPath), File(audioPath), output).fold(
+            onSuccess = { merged ->
+                File(videoPath).delete()
+                File(audioPath).delete()
+                emit(EngineEvent.Completed(merged.absolutePath, merged.length()))
+            },
+            onFailure = { error ->
+                File(videoPath).delete()
+                File(audioPath).delete()
+                output.delete()
+                emit(EngineEvent.Failed(error.message ?: "Muxing failed", true))
+            },
+        )
+    }.flowOn(Dispatchers.IO)
+
+    private fun downloadTrack(url: String, fileName: String, connections: Int): Flow<EngineEvent> =
+        directEngine.run(
             com.nimbus.downloader.core.domain.engine.DirectDownloadRequest(
-                url = target,
-                fileName = "${video.extractor}-${format.id}.${format.container}",
-                connections = if (format.needsMux) 8 else 16,
+                url = url,
+                fileName = fileName,
+                connections = connections,
             ),
-        ).flowOn(Dispatchers.IO)
+        )
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<EngineEvent>.downloadTrackPath(
+        url: String,
+        fileName: String,
+        connections: Int,
+    ): String? {
+        var completedPath: String? = null
+        directEngine.run(
+            com.nimbus.downloader.core.domain.engine.DirectDownloadRequest(
+                url = url,
+                fileName = fileName,
+                connections = connections,
+            ),
+        ).collect { event ->
+            when (event) {
+                is EngineEvent.Completed -> completedPath = event.filePath
+                else -> emit(event)
+            }
+        }
+        return completedPath
     }
 }

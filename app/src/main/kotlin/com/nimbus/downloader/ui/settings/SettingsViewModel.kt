@@ -40,6 +40,21 @@ class SettingsViewModel(
     private val _installingEngine = MutableStateFlow(false)
     val installingEngine: StateFlow<Boolean> = _installingEngine
 
+    private val _installingFfmpeg = MutableStateFlow(false)
+    val installingFfmpeg: StateFlow<Boolean> = _installingFfmpeg
+
+    fun installFfmpeg() = viewModelScope.launch {
+        if (_installingFfmpeg.value) return@launch
+        _installingFfmpeg.value = true
+        _messages.tryEmit("Downloading ffmpeg (about 50 MB)...")
+        val result = withContext(Dispatchers.IO) { container.ffmpegInstaller.install() }
+        _installingFfmpeg.value = false
+        result.fold(
+            onSuccess = { binary -> _messages.tryEmit("ffmpeg ready — ${binary.name} installed") },
+            onFailure = { _messages.tryEmit("ffmpeg install failed: ${it.message}") },
+        )
+    }
+
     fun installYtDlp() = viewModelScope.launch {
         if (_installingEngine.value) return@launch
         _installingEngine.value = true

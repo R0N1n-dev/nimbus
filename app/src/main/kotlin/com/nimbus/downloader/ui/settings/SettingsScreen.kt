@@ -52,6 +52,7 @@ fun SettingsScreen() {
     }
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val installingEngine by viewModel.installingEngine.collectAsStateWithLifecycle()
+    val installingFfmpeg by viewModel.installingFfmpeg.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -182,6 +183,22 @@ fun SettingsScreen() {
                         onDraft = { ytDlpDraft = it },
                         onInstall = viewModel::installYtDlp,
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            androidx.compose.material3.Text("ffmpeg (muxing)", style = type.titleSmall, color = palette.ink)
+                            androidx.compose.material3.Text(
+                                text = "Merges separate video and audio streams",
+                                style = type.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        PillButton(
+                            label = if (installingFfmpeg) "Installing" else "Install",
+                            onClick = viewModel::installFfmpeg,
+                            enabled = !installingFfmpeg,
+                            compact = true,
+                        )
+                    }
                 }
             }
 

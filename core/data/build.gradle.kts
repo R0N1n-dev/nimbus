@@ -28,6 +28,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     implementation(libs.okhttp)
+    implementation(libs.commons.compress)
+    implementation(libs.tukaani.xz)
 
     implementation(libs.libtorrent4j)
     runtimeOnly(libs.libtorrent4j.android.arm64)

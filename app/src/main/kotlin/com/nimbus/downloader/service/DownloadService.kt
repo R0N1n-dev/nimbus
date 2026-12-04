@@ -77,7 +77,10 @@ class DownloadService : Service() {
                 if (active.isEmpty() && tasks.none { it.status == TaskStatus.QUEUED }) {
                     stopSelf()
                 }
-                QueueWidget.update(this@DownloadService, active)
+                QueueWidget.update(
+                    this@DownloadService,
+                    tasks.filter { it.status == TaskStatus.DOWNLOADING || it.status == TaskStatus.PAUSED },
+                )
             }
         }
         serviceScope.launch {

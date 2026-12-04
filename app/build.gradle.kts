@@ -1,3 +1,6 @@
+import java.net.URI
+import java.util.zip.ZipInputStream
+
 plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.android.application)
@@ -53,6 +56,65 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs(layout.buildDirectory.dir("ytdlp-jni").get().asFile)
+        }
+    }
+}
+
+val ytdlpTag = "2026.11.23"
+val ytdlpAssets = mapOf(
+    "arm64-v8a" to "yt-dlp_linux_aarch64",
+    "x86_64" to "yt-dlp_linux",
+)
+val bundleYtDlp = providers.gradleProperty("bundleYtDlp").getOrElse("false").toBoolean()
+
+val downloadYtDlpBinaries by tasks.registering {
+    onlyIf { bundleYtDlp }
+    outputs.dir(layout.buildDirectory.dir("ytdlp-jni"))
+    doLast {
+        ytdlpAssets.forEach { (abi, asset) ->
+            val outDir = layout.buildDirectory.dir("ytdlp-jni/$abi").get().asFile
+            val target = File(outDir, "libytdlp.so")
+            if (target.isFile && target.length() > 1_000_000) return@forEach
+            outDir.mkdirs()
+            val url = "https://github.com/yt-dlp/yt-dlp/releases/download/$ytdlpTag/$asset"
+            val temp = File.createTempFile("ytdlp-", ".dl")
+            try {
+                val connection = URI.create(url).toURL().openConnection()
+                connection.getInputStream().use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (asset.endsWith(".zip")) {
+                    ZipInputStream(temp.inputStream().buffered()).use { zip ->
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (!entry.isDirectory) {
+                                target.outputStream().use { output -> zip.copyTo(output) }
+                                break
+                            }
+                        }
+                    }
+                } else {
+                    temp.inputStream().use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+                check(target.isFile && target.length() > 1_000_000) { "yt-dlp download for $abi was empty" }
+                target.setExecutable(true)
+            } finally {
+                temp.delete()
+            }
+        }
+    }
+}
+
+tasks.matching { task ->
+    task.name.startsWith("merge") && task.name.endsWith("JniLibFolders")
+}.configureEach {
+    dependsOn(downloadYtDlpBinaries)
 }
 
 dependencies {

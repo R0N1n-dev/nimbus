@@ -3,10 +3,13 @@ package com.nimbus.downloader.di
 import android.content.Context
 import com.nimbus.downloader.core.data.db.DownloadDao
 import com.nimbus.downloader.core.data.db.NimbusDb
+import com.nimbus.downloader.core.data.engine.HlsSegmentedEngine
 import com.nimbus.downloader.core.data.engine.HttpSegmentedEngine
+import com.nimbus.downloader.core.data.engine.FfmpegMuxer
 import com.nimbus.downloader.core.data.engine.LibTorrentEngine
 import com.nimbus.downloader.core.data.engine.PluggableTorrentEngine
 import com.nimbus.downloader.core.data.engine.YtDlpVideoEngine
+import com.nimbus.downloader.core.data.ytdlp.FfmpegInstaller
 import com.nimbus.downloader.core.data.ytdlp.YtDlpInstaller
 import com.nimbus.downloader.core.data.rss.RssFeedStore
 import com.nimbus.downloader.core.data.rss.RssParser
@@ -66,14 +69,23 @@ class AppContainer(private val appContext: Context) {
     }
 
     private val directEngine: DirectDownloadEngine by lazy {
-        HttpSegmentedEngine(okHttp, stagedDir)
+        HlsSegmentedEngine(
+            fallback = HttpSegmentedEngine(okHttp, stagedDir),
+            client = okHttp,
+            workDir = stagedDir,
+        )
     }
 
     val ytDlpInstaller: YtDlpInstaller by lazy {
         YtDlpInstaller(appContext, okHttp)
     }
 
+    val ffmpegInstaller: FfmpegInstaller by lazy {
+        FfmpegInstaller(File(appContext.filesDir, "bin"), okHttp)
+    }
+
     val videoEngine: VideoExtractionEngine by lazy {
+        val muxer = FfmpegMuxer { ffmpegInstaller.installedBinary()?.absolutePath }
         YtDlpVideoEngine(
             binaryPathProvider = {
                 val configured = runCatching {
@@ -82,6 +94,7 @@ class AppContainer(private val appContext: Context) {
                 configured ?: ytDlpInstaller.installedBinary()?.absolutePath
             },
             directEngine = directEngine,
+            muxer = muxer,
         )
     }
 

@@ -16,8 +16,11 @@ class YtDlpInstaller(
 ) {
 
     fun installedBinary(): File? {
-        val binary = targetFile()
-        return binary.takeIf { it.isFile && it.canExecute() }
+        val managed = targetFile()
+        if (managed.isFile && managed.canExecute()) return managed
+        val nativeDir = context.applicationInfo.nativeLibraryDir ?: return null
+        val packaged = File(nativeDir, "libytdlp.so")
+        return packaged.takeIf { it.isFile && it.canExecute() }
     }
 
     suspend fun install(): Result<File> = withContext(Dispatchers.IO) {
@@ -46,8 +49,9 @@ class YtDlpInstaller(
             val binary = targetFile()
             binary.parentFile?.mkdirs()
             if (asset.endsWith(".zip")) {
-                unzipFirstEntry(temp, binary)
+                extractZipTree(temp, binary.parentFile, mainEntryName = asset.removeSuffix(".zip"))
                 temp.delete()
+                binary.renameFromExtracted(mainEntryName = asset.removeSuffix(".zip"))
             } else {
                 temp.renameTo(binary)
             }
@@ -76,15 +80,30 @@ class YtDlpInstaller(
         }
     }
 
-    private fun unzipFirstEntry(zip: File, target: File) {
+    private fun extractZipTree(zip: File, targetDir: File, mainEntryName: String) {
+        targetDir.mkdirs()
+        File(targetDir, "_internal").deleteRecursively()
+        val root = targetDir.canonicalPath + File.separator
         ZipInputStream(zip.inputStream().buffered()).use { stream ->
             while (true) {
-                val entry = stream.nextEntry ?: error("Empty archive")
-                if (!entry.isDirectory) {
-                    target.outputStream().use { output -> stream.copyTo(output) }
-                    return
+                val entry = stream.nextEntry ?: break
+                val outFile = File(targetDir, entry.name).canonicalFile
+                if (!outFile.path.startsWith(root)) continue
+                if (entry.isDirectory) {
+                    outFile.mkdirs()
+                } else {
+                    outFile.parentFile?.mkdirs()
+                    outFile.outputStream().use { output -> stream.copyTo(output) }
+                    if (entry.name == mainEntryName) outFile.setExecutable(true, false)
                 }
             }
+        }
+    }
+
+    private fun File.renameFromExtracted(mainEntryName: String) {
+        val extracted = File(parentFile, mainEntryName)
+        if (extracted.isFile) {
+            extracted.renameTo(this)
         }
     }
 }

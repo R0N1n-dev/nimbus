@@ -28,14 +28,13 @@ impact/effort. Shipped items marked.
 - Home ring flourish at 100%, drag-handle-free queue polish
 
 ## Next up (high impact, low–medium effort)
-1. **Bundle yt-dlp binaries** — ship yt-dlp/ffmpeg per-ABI so video extraction
-   works out of the box (path setting + format picker + graceful fallback
-   already shipped; needs the actual binaries, not verifiable in sandbox).
-2. **Muxing** — merge separate video/audio formats with the bundled ffmpeg.
+1. **Release polish** — versioned release build with `-PbundleYtDlp=true`, signed,
+   split-per-ABI APKs (bundled yt-dlp adds ~82 MB to a universal APK).
 
 ## Mid-term (medium effort, big UX wins)
-3. **Widget v2 controls** — per-task pause/resume buttons on the widget.
-4. **Multipart video merging** — HLS/DASH segment downloads with ffmpeg concat.
+2. **DASH manifest support** — .mpd URLs currently route through the HLS
+   engine only as raw playlists; a real MPD parser would unlock adaptive DASH.
+3. **Subtitle muxing** — fetch subtitle tracks alongside audio when merging.
 
 ## Shipped from mid-term
 - Download constraints — per-task Wi-Fi-only / charging-only gating in the
@@ -51,6 +50,15 @@ impact/effort. Shipped items marked.
   maintenance worker (opt-in setting)
 - Completion broadcast — opt-in package broadcast with id/title/path extras
   for automation apps
+- HLS stream downloads — m3u8 master + media playlists, fMP4 init segments
+  and byte ranges, parallel segment fetch with ordered concat (loopback-tested)
+- Muxing — ffmpeg installer (checksummed GitHub release, tar.xz extraction)
+  merges separate video + audio streams after download; graceful fallback to
+  the best combined format when ffmpeg is absent
+- Per-task widget controls — pause/resume buttons on every widget row
+- Bundled yt-dlp — optional `-PbundleYtDlp=true` build flag downloads the
+  official per-ABI binaries into jniLibs (`libytdlp.so`); the installer
+  prefers the packaged binary and falls back to the runtime download
 - Night schedule — pause/resume the queue between configured hours
 - Segments live view — SegmentBar per task driven by SegmentProgress events
 - Retry policy — auto-retry with exponential backoff, 3-attempt budget
