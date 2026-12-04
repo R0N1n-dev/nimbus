@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nimbus</string>
+    <string name="notif_channel_downloads">Downloads</string>
+    <string name="notif_channel_downloads_desc">Progress of active downloads</string>
+    <string name="notif_downloads_title">Downloading…</string>
+    <string name="notif_downloads_one">%1$s · %2$s</string>
+    <string name="notif_downloads_many">%1$d active · %2$s</string>
+    <string name="notif_pause_all">Pause all</string>
+</resources>

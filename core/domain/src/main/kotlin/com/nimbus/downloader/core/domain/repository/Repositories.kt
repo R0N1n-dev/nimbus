@@ -1,0 +1,86 @@
+package com.nimbus.downloader.core.domain.repository
+
+import com.nimbus.downloader.core.domain.model.ChecksumSpec
+import com.nimbus.downloader.core.domain.model.DownloadTask
+import com.nimbus.downloader.core.domain.model.DownloadType
+import com.nimbus.downloader.core.domain.model.NetworkConstraint
+import com.nimbus.downloader.core.domain.model.TaskStatus
+import kotlinx.coroutines.flow.Flow
+
+data class NewDownload(
+    val url: String,
+    val title: String,
+    val type: DownloadType,
+    val fileName: String? = null,
+    val connections: Int = 16,
+    val constraint: NetworkConstraint = NetworkConstraint.ANY,
+    val checksum: ChecksumSpec? = null,
+    val sequential: Boolean = false,
+)
+
+interface DownloadRepository {
+    fun observeActive(): Flow<List<DownloadTask>>
+    fun observeByStatus(statuses: Set<TaskStatus>): Flow<List<DownloadTask>>
+    fun observeById(id: Long): Flow<DownloadTask?>
+    fun observeAll(): Flow<List<DownloadTask>>
+    fun search(query: String): Flow<List<DownloadTask>>
+    suspend fun get(id: Long): DownloadTask?
+    suspend fun add(download: NewDownload): Long
+    suspend fun update(task: DownloadTask)
+    suspend fun updateProgress(id: Long, downloadedBytes: Long, totalBytes: Long, speedBps: Long, connections: Int)
+    suspend fun updateStatus(id: Long, status: TaskStatus, error: String? = null)
+    suspend fun pause(id: Long)
+    suspend fun resume(id: Long)
+    suspend fun remove(id: Long)
+    suspend fun pauseAll()
+    suspend fun resumeAll()
+    suspend fun clearCompleted()
+}
+
+data class SettingsSnapshot(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useDynamicColor: Boolean = false,
+    val accentSeed: Int = 0xFF7BB99F.toInt(),
+    val amoled: Boolean = false,
+    val maxConcurrent: Int = 3,
+    val perProtocolLimits: Map<DownloadType, Int> = emptyMap(),
+    val defaultConnections: Int = 32,
+    val maxConnections: Int = 128,
+    val globalSpeedCapBps: Long? = null,
+    val clipboardDetection: Boolean = true,
+    val autoRetry: Boolean = true,
+    val torrentWifiOnly: Boolean = true,
+    val seedingEnabled: Boolean = false,
+    val sequentialByDefault: Boolean = false,
+    val appLockEnabled: Boolean = false,
+    val notificationsPerTask: Boolean = false,
+    val adBlockEnabled: Boolean = true,
+)
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+interface SettingsRepository {
+    val settings: Flow<SettingsSnapshot>
+    suspend fun current(): SettingsSnapshot
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setDynamicColor(enabled: Boolean)
+    suspend fun setAmoled(enabled: Boolean)
+    suspend fun setAccentSeed(colorArgb: Long)
+    suspend fun setMaxConcurrent(max: Int)
+    suspend fun setDefaultConnections(connections: Int)
+    suspend fun setGlobalSpeedCap(bps: Long?)
+    suspend fun setClipboardDetection(enabled: Boolean)
+    suspend fun setAutoRetry(enabled: Boolean)
+    suspend fun setTorrentWifiOnly(enabled: Boolean)
+    suspend fun setSeeding(enabled: Boolean)
+    suspend fun setSequentialByDefault(enabled: Boolean)
+    suspend fun setAppLock(enabled: Boolean)
+    suspend fun setPerTaskNotifications(enabled: Boolean)
+    suspend fun setAdBlock(enabled: Boolean)
+}
+
+interface CredentialRepository {
+    suspend fun store(key: String, secret: CharArray)
+    suspend fun read(key: String): CharArray?
+    suspend fun delete(key: String)
+}

@@ -1,0 +1,100 @@
+package com.nimbus.downloader.di
+
+import android.content.Context
+import com.nimbus.downloader.core.data.db.DownloadDao
+import com.nimbus.downloader.core.data.db.NimbusDb
+import com.nimbus.downloader.core.data.engine.HttpSegmentedEngine
+import com.nimbus.downloader.core.data.engine.PluggableTorrentEngine
+import com.nimbus.downloader.core.data.engine.YtDlpVideoEngine
+import com.nimbus.downloader.core.data.repository.DownloadRepositoryImpl
+import com.nimbus.downloader.core.data.security.KeystoreCredentialStore
+import com.nimbus.downloader.core.data.settings.SettingsDataStore
+import com.nimbus.downloader.core.data.storage.MediaStoreWriter
+import com.nimbus.downloader.core.domain.engine.DirectDownloadEngine
+import com.nimbus.downloader.core.domain.engine.TorrentEngine
+import com.nimbus.downloader.core.domain.engine.VideoExtractionEngine
+import com.nimbus.downloader.core.domain.repository.CredentialRepository
+import com.nimbus.downloader.core.domain.repository.DownloadRepository
+import com.nimbus.downloader.core.domain.repository.SettingsRepository
+import com.nimbus.downloader.core.domain.usecase.AddDownloadUseCase
+import com.nimbus.downloader.core.domain.usecase.ParseLinkUseCase
+import com.nimbus.downloader.queue.DownloadCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+class AppContainer(private val appContext: Context) {
+
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsDataStore(appContext)
+    }
+
+    val credentialRepository: CredentialRepository by lazy {
+        KeystoreCredentialStore(appContext)
+    }
+
+    private val database: NimbusDb by lazy { NimbusDb.get(appContext) }
+
+    private val downloadDao: DownloadDao by lazy { DownloadDao(database) }
+
+    val downloadRepository: DownloadRepository by lazy {
+        DownloadRepositoryImpl(downloadDao)
+    }
+
+    val parseLink: ParseLinkUseCase by lazy { ParseLinkUseCase() }
+
+    private val okHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val stagedDir: File by lazy {
+        File(appContext.filesDir, "staged").apply { mkdirs() }
+    }
+
+    private val directEngine: DirectDownloadEngine by lazy {
+        HttpSegmentedEngine(okHttp, stagedDir)
+    }
+
+    val videoEngine: VideoExtractionEngine by lazy {
+        YtDlpVideoEngine(binaryPath = null, directEngine = directEngine)
+    }
+
+    val torrentEngine: TorrentEngine by lazy {
+        PluggableTorrentEngine()
+    }
+
+    val addDownload: AddDownloadUseCase by lazy {
+        AddDownloadUseCase(downloadRepository, settingsRepository)
+    }
+
+    val mediaStoreWriter: MediaStoreWriter by lazy {
+        MediaStoreWriter(appContext)
+    }
+
+    val coordinator: DownloadCoordinator by lazy {
+        DownloadCoordinator(
+            scope = applicationScope,
+            repository = downloadRepository,
+            settings = settingsRepository,
+            directEngine = directEngine,
+            videoEngine = videoEngine,
+            torrentEngine = torrentEngine,
+            mediaStoreWriter = mediaStoreWriter,
+        )
+    }
+}
+
+interface NimbusApplicationProvider {
+    val container: AppContainer
+}
+
+val Context.appContainer: AppContainer
+    get() = (applicationContext as NimbusApplicationProvider).container

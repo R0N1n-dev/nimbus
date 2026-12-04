@@ -1,0 +1,94 @@
+package com.nimbus.downloader.core.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.nimbus.downloader.core.domain.repository.SettingsRepository
+import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
+import com.nimbus.downloader.core.domain.repository.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "nimbus_settings")
+
+class SettingsDataStore constructor(
+    private val context: Context,
+) : SettingsRepository {
+
+    private object Keys {
+        val theme = androidx.datastore.preferences.core.stringPreferencesKey("theme")
+        val dynamic = booleanPreferencesKey("dynamic_color")
+        val amoled = booleanPreferencesKey("amoled")
+        val accent = longPreferencesKey("accent_seed")
+        val maxConcurrent = intPreferencesKey("max_concurrent")
+        val defaultConnections = intPreferencesKey("default_connections")
+        val speedCap = longPreferencesKey("global_speed_cap")
+        val clipboard = booleanPreferencesKey("clipboard_detection")
+        val autoRetry = booleanPreferencesKey("auto_retry")
+        val torrentWifiOnly = booleanPreferencesKey("torrent_wifi_only")
+        val seeding = booleanPreferencesKey("seeding")
+        val sequential = booleanPreferencesKey("sequential_default")
+        val appLock = booleanPreferencesKey("app_lock")
+        val perTaskNotifications = booleanPreferencesKey("per_task_notifications")
+        val adBlock = booleanPreferencesKey("ad_block")
+    }
+
+    private val defaults = SettingsSnapshot()
+
+    override val settings: Flow<SettingsSnapshot> = context.dataStore.data.map { prefs ->
+        SettingsSnapshot(
+            themeMode = ThemeMode.valueOf(prefs[Keys.theme] ?: ThemeMode.SYSTEM.name),
+            useDynamicColor = prefs[Keys.dynamic] ?: defaults.useDynamicColor,
+            amoled = prefs[Keys.amoled] ?: defaults.amoled,
+            accentSeed = prefs[Keys.accent]?.toInt() ?: defaults.accentSeed,
+            maxConcurrent = prefs[Keys.maxConcurrent] ?: defaults.maxConcurrent,
+            defaultConnections = prefs[Keys.defaultConnections] ?: defaults.defaultConnections,
+            globalSpeedCapBps = prefs[Keys.speedCap],
+            clipboardDetection = prefs[Keys.clipboard] ?: defaults.clipboardDetection,
+            autoRetry = prefs[Keys.autoRetry] ?: defaults.autoRetry,
+            torrentWifiOnly = prefs[Keys.torrentWifiOnly] ?: defaults.torrentWifiOnly,
+            seedingEnabled = prefs[Keys.seeding] ?: defaults.seedingEnabled,
+            sequentialByDefault = prefs[Keys.sequential] ?: defaults.sequentialByDefault,
+            appLockEnabled = prefs[Keys.appLock] ?: defaults.appLockEnabled,
+            notificationsPerTask = prefs[Keys.perTaskNotifications] ?: defaults.notificationsPerTask,
+            adBlockEnabled = prefs[Keys.adBlock] ?: defaults.adBlockEnabled,
+        )
+    }
+
+    override suspend fun current(): SettingsSnapshot = settings.first()
+
+    override suspend fun setThemeMode(mode: ThemeMode) = edit { it[Keys.theme] = mode.name }
+    override suspend fun setDynamicColor(enabled: Boolean) = edit { it[Keys.dynamic] = enabled }
+    override suspend fun setAmoled(enabled: Boolean) = edit { it[Keys.amoled] = enabled }
+    override suspend fun setAccentSeed(colorArgb: Long) = edit { it[Keys.accent] = colorArgb }
+    override suspend fun setMaxConcurrent(max: Int) = edit { it[Keys.maxConcurrent] = max.coerceIn(1, 10) }
+    override suspend fun setDefaultConnections(connections: Int) =
+        edit { it[Keys.defaultConnections] = connections.coerceIn(1, 128) }
+
+    override suspend fun setGlobalSpeedCap(bps: Long?) = edit { prefs ->
+        if (bps == null || bps <= 0) prefs.remove(Keys.speedCap) else prefs[Keys.speedCap] = bps
+    }
+
+    override suspend fun setClipboardDetection(enabled: Boolean) = edit { it[Keys.clipboard] = enabled }
+    override suspend fun setAutoRetry(enabled: Boolean) = edit { it[Keys.autoRetry] = enabled }
+    override suspend fun setTorrentWifiOnly(enabled: Boolean) = edit { it[Keys.torrentWifiOnly] = enabled }
+    override suspend fun setSeeding(enabled: Boolean) = edit { it[Keys.seeding] = enabled }
+    override suspend fun setSequentialByDefault(enabled: Boolean) = edit { it[Keys.sequential] = enabled }
+    override suspend fun setAppLock(enabled: Boolean) = edit { it[Keys.appLock] = enabled }
+    override suspend fun setPerTaskNotifications(enabled: Boolean) =
+        edit { it[Keys.perTaskNotifications] = enabled }
+
+    override suspend fun setAdBlock(enabled: Boolean) = edit { it[Keys.adBlock] = enabled }
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.dataStore.edit { block(it) }
+    }
+
+}
+

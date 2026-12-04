@@ -1,0 +1,250 @@
+package com.nimbus.downloader.queue
+
+import com.nimbus.downloader.core.domain.engine.DirectDownloadEngine
+import com.nimbus.downloader.core.domain.engine.EngineEvent
+import com.nimbus.downloader.core.domain.engine.TorrentEngine
+import com.nimbus.downloader.core.domain.engine.TorrentSource
+import com.nimbus.downloader.core.domain.engine.VideoExtractionEngine
+import com.nimbus.downloader.core.domain.model.DownloadTask
+import com.nimbus.downloader.core.domain.model.DownloadType
+import com.nimbus.downloader.core.domain.model.MediaKind
+import com.nimbus.downloader.core.domain.model.TaskStatus
+import com.nimbus.downloader.core.domain.repository.DownloadRepository
+import com.nimbus.downloader.core.domain.repository.SettingsRepository
+import com.nimbus.downloader.core.data.storage.MediaStoreWriter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+class DownloadCoordinator(
+    private val scope: CoroutineScope,
+    private val repository: DownloadRepository,
+    private val settings: SettingsRepository,
+    private val directEngine: DirectDownloadEngine,
+    private val videoEngine: VideoExtractionEngine,
+    private val torrentEngine: TorrentEngine,
+    private val mediaStoreWriter: MediaStoreWriter,
+) {
+    private val jobs = ConcurrentHashMap<Long, Job>()
+    private var supervisorJob: Job? = null
+
+    fun start() {
+        if (supervisorJob?.isActive == true) return
+        supervisorJob = scope.launch {
+            combine(reconcilableTasks(), settings.settings) { tasks, snapshot ->
+                tasks to snapshot.maxConcurrent
+            }
+                .distinctUntilChanged()
+                .collect { (tasks, maxConcurrent) -> reconcile(tasks, maxConcurrent) }
+        }
+    }
+
+    fun stop() {
+        supervisorJob?.cancel()
+        supervisorJob = null
+        jobs.values.forEach { it.cancel() }
+        jobs.clear()
+    }
+
+    suspend fun cancelTask(id: Long) {
+        jobs.remove(id)?.cancel()
+        repository.updateStatus(id, TaskStatus.PAUSED, "Cancelled")
+    }
+
+    private fun reconcilableTasks(): Flow<List<DownloadTask>> =
+        repository.observeActive().map { tasks ->
+            tasks.filter { it.status == TaskStatus.QUEUED || it.status == TaskStatus.DOWNLOADING }
+        }
+
+    private fun reconcile(tasks: List<DownloadTask>, maxConcurrent: Int) {
+        tasks.filter { it.status in setOf(TaskStatus.PAUSED, TaskStatus.FAILED) }.forEach { task ->
+            jobs.remove(task.id)?.cancel()
+        }
+        val runnable = tasks.filter { it.status == TaskStatus.QUEUED }
+        var running = tasks.count { it.status == TaskStatus.DOWNLOADING && jobs.containsKey(it.id) }
+        for (task in runnable) {
+            if (running >= maxConcurrent) break
+            if (jobs.containsKey(task.id)) continue
+            running += 1
+            jobs[task.id] = scope.launch { runTask(task) }
+        }
+        tasks.filter { it.status == TaskStatus.DOWNLOADING && !jobs.containsKey(it.id) && it.downloadedBytes == 0L }
+            .forEach { task ->
+                jobs[task.id] = scope.launch { runTask(task) }
+            }
+    }
+
+    private suspend fun runTask(task: DownloadTask) {
+        runCatching { repository.updateStatus(task.id, TaskStatus.DOWNLOADING, null) }
+        val flow = engineFlowFor(task)
+        var lastWrite = 0L
+        var finalError: String? = null
+        try {
+            flow.collect { event ->
+                when (event) {
+                    is EngineEvent.MetadataReady -> {
+                        repository.updateProgress(task.id, task.downloadedBytes, event.totalBytes, 0L, task.connections)
+                    }
+
+                    is EngineEvent.Progress -> {
+                        val now = System.currentTimeMillis()
+                        if (now - lastWrite >= PROGRESS_WRITE_INTERVAL_MS) {
+                            lastWrite = now
+                            repository.updateProgress(
+                                id = task.id,
+                                downloadedBytes = event.downloadedBytes,
+                                totalBytes = event.totalBytes,
+                                speedBps = event.speedBps,
+                                connections = event.activeConnections,
+                            )
+                        }
+                    }
+
+                    is EngineEvent.ChecksumVerified -> {
+                        repository.get(task.id)?.let { current ->
+                            val report = com.nimbus.downloader.core.domain.model.ChecksumReport(
+                                algorithm = com.nimbus.downloader.core.domain.model.ChecksumAlgorithm
+                                    .valueOf(event.algorithm),
+                                expected = null,
+                                actual = event.actual,
+                                verified = event.verified,
+                            )
+                            repository.update(current.copy(checksum = report))
+                        }
+                    }
+
+                    is EngineEvent.Completed -> {
+                        val published = publishResult(task, event.filePath)
+                        repository.get(task.id)?.let { current ->
+                            repository.update(
+                                current.copy(
+                                    status = TaskStatus.COMPLETED,
+                                    error = null,
+                                    destinationPath = published,
+                                    completedAt = System.currentTimeMillis(),
+                                    speedBps = 0L,
+                                ),
+                            )
+                        }
+                        repository.updateStatus(task.id, TaskStatus.COMPLETED, null)
+                    }
+
+                    is EngineEvent.Failed -> {
+                        finalError = event.reason
+                    }
+
+                    is EngineEvent.SegmentProgress -> Unit
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            finalError = error.message ?: error.javaClass.simpleName
+        }
+        finalError?.let { reason ->
+            runCatching { repository.updateStatus(task.id, TaskStatus.FAILED, reason) }
+        }
+        jobs.remove(task.id)
+    }
+
+    private suspend fun publishResult(task: DownloadTask, stagedPath: String): String? {
+        val staged = File(stagedPath)
+        if (!staged.exists()) return task.destinationPath
+        val result = mediaStoreWriter.publish(
+            stagedFile = staged,
+            displayName = task.fileName ?: staged.name.removeSuffix(".part"),
+            mimeType = task.mimeType,
+        )
+        staged.delete()
+        return when (result) {
+            is MediaStoreWriter.Result.Stored -> result.displayPath
+            is MediaStoreWriter.Result.Private -> result.file.absolutePath
+            is MediaStoreWriter.Result.Failure -> task.destinationPath
+        }
+    }
+
+    private fun engineFlowFor(task: DownloadTask) = when (task.type) {
+        DownloadType.TORRENT -> torrentEngine.download(
+            source = TorrentSource.Magnet(task.url).takeIf { task.url.startsWith("magnet:") }
+                ?: TorrentSource.TorrentFile(task.url),
+            sequential = task.sequential,
+        )
+
+        DownloadType.VIDEO -> videoFlow(task)
+
+        DownloadType.FILE -> directEngine.run(
+            com.nimbus.downloader.core.domain.engine.DirectDownloadRequest(
+                id = task.id,
+                url = task.url,
+                connections = task.connections.coerceAtLeast(1),
+                checksum = task.checksum?.let {
+                    com.nimbus.downloader.core.domain.model.ChecksumSpec(it.algorithm, it.expected ?: it.actual)
+                },
+                fileName = task.fileName,
+            ),
+        )
+    }
+
+    private fun videoFlow(task: DownloadTask) = kotlinx.coroutines.flow.flow {
+        val resolved = videoEngine.resolve(task.url).getOrNull()
+        if (resolved != null && resolved.formats.isNotEmpty()) {
+            repository.get(task.id)?.let { current ->
+                repository.update(
+                    current.copy(
+                        title = current.title.ifEmpty { resolved.extractor },
+                        videoDetails = resolved,
+                    ),
+                )
+            }
+            val format = pickFormat(resolved)
+                ?: throw IllegalStateException("No downloadable format found for this video")
+            emitAll(videoEngine.resolveToDirect(resolved, format))
+        } else {
+            emitAll(
+                directEngine.run(
+                    com.nimbus.downloader.core.domain.engine.DirectDownloadRequest(
+                        id = task.id,
+                        url = task.url,
+                        connections = task.connections.coerceAtLeast(1),
+                        fileName = task.fileName,
+                    ),
+                ),
+            )
+        }
+    }
+
+    private fun pickFormat(details: com.nimbus.downloader.core.domain.model.VideoDetails) =
+        details.formats
+            .filter { it.directUrl != null }
+            .sortedWith(
+                compareByDescending<com.nimbus.downloader.core.domain.model.MediaFormat> { it.kind == MediaKind.VIDEO }
+                    .thenByDescending { it.height ?: 0 }
+                    .thenByDescending { it.filesizeBytes ?: 0L },
+            )
+            .firstOrNull()
+
+    companion object {
+        private const val PROGRESS_WRITE_INTERVAL_MS = 700L
+    }
+}
+
+suspend fun crashRecovery(container: com.nimbus.downloader.di.AppContainer) {
+    val repo = container.downloadRepository
+    val stalled = repo.observeByStatus(setOf(TaskStatus.DOWNLOADING)).first()
+    stalled.forEach { task ->
+        repo.updateStatus(task.id, TaskStatus.PAUSED, "Interrupted by app restart")
+    }
+    val eta = com.nimbus.downloader.core.domain.model.TaskStatus.FETCHING_METADATA
+    val fetching = repo.observeByStatus(setOf(eta)).first()
+    fetching.forEach { task ->
+        repo.updateStatus(task.id, TaskStatus.PAUSED, null)
+    }
+}

@@ -1,0 +1,220 @@
+package com.nimbus.downloader.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMade
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nimbus.downloader.core.designsystem.components.BigPasteField
+import com.nimbus.downloader.core.designsystem.components.ColumnCard
+import com.nimbus.downloader.core.designsystem.components.EmptyState
+import com.nimbus.downloader.core.designsystem.components.GhostButton
+import com.nimbus.downloader.core.designsystem.components.LargeTopBar
+import com.nimbus.downloader.core.designsystem.components.PillButton
+import com.nimbus.downloader.core.designsystem.components.ProgressRing
+import com.nimbus.downloader.core.designsystem.components.RoundIconButton
+import com.nimbus.downloader.core.designsystem.components.SectionHeader
+import com.nimbus.downloader.core.designsystem.components.SoftChip
+import com.nimbus.downloader.core.designsystem.components.StatBadge
+import com.nimbus.downloader.core.designsystem.format.Format
+import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
+import com.nimbus.downloader.core.domain.link.ParsedLink
+import com.nimbus.downloader.core.domain.model.TaskStatus
+import com.nimbus.downloader.di.appContainer
+import com.nimbus.downloader.ui.components.TaskCard
+import com.nimbus.downloader.ui.components.accentFor
+import com.nimbus.downloader.ui.components.typeLabel
+
+@Composable
+fun HomeScreen(
+    onSeeAllDownloads: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelectTask: (Long) -> Unit,
+) {
+    val container = LocalContext.current.appContainer
+    val viewModel: HomeViewModel = viewModel { HomeViewModel(container) }
+    val link by viewModel.linkInput.collectAsStateWithLifecycle()
+    val parsed by viewModel.parsing.collectAsStateWithLifecycle()
+    val active by viewModel.activeTasks.collectAsStateWithLifecycle()
+    val recents by viewModel.recents.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val clipboard = LocalClipboardManager.current
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    val totalSpeed = active.sumOf { it.speedBps }
+    val overallProgress = if (active.isEmpty()) {
+        0f
+    } else {
+        val done = active.sumOf { it.downloadedBytes }.toFloat()
+        val total = active.sumOf { it.totalBytes }.toFloat()
+        if (total > 0) (done / total).coerceIn(0f, 1f) else 0f
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 12.dp),
+        ) {
+            LargeTopBar(
+                title = "Nimbus",
+                subtitle = if (active.isEmpty()) "Everything is settled" else "${active.size} in flight · ${Format.speed(totalSpeed)}",
+                trailing = {
+                    RoundIconButton(icon = Icons.Rounded.Tune, contentDescription = "Settings", onClick = onOpenSettings)
+                },
+            )
+
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigPasteField(
+                        value = link,
+                        onValueChange = viewModel::onLinkChanged,
+                        onSubmit = viewModel::addLink,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ProtocolBadge(parsed)
+                        Spacer(Modifier.weight(1f))
+                        GhostButton(
+                            label = "Paste",
+                            icon = Icons.Rounded.ContentPaste,
+                            onClick = {
+                                val text = clipboard.getText()?.text.orEmpty().trim()
+                                if (text.isNotEmpty()) viewModel.onLinkChanged(text)
+                            },
+                        )
+                        PillButton(
+                            label = "Add",
+                            icon = Icons.Rounded.Add,
+                            enabled = link.isNotBlank(),
+                            onClick = viewModel::addLink,
+                        )
+                    }
+                }
+
+                ColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenDownloads,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        ProgressRing(
+                            progress = overallProgress,
+                            centerContent = {
+                                androidx.compose.material3.Text(
+                                    text = Format.percent(overallProgress),
+                                    style = type.label,
+                                    color = palette.ink,
+                                )
+                            },
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            androidx.compose.material3.Text(
+                                text = if (active.isEmpty()) "Queue is clear" else "${active.size} active",
+                                style = type.title,
+                                color = palette.ink,
+                            )
+                            androidx.compose.material3.Text(
+                                text = if (active.isEmpty()) "Add a link above to begin" else Format.speed(totalSpeed),
+                                style = type.bodySmall,
+                                color = palette.inkMuted,
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        GhostButton(label = "Queue", onClick = onSeeAllDownloads)
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHeader(title = "Recent activity", trailing = {
+                        GhostButton(label = "All", onClick = onSeeAllDownloads)
+                    })
+                    val shown = recents.take(3)
+                    if (shown.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.AutoMirrored.Rounded.CallMade,
+                            title = "No downloads yet",
+                            body = "Paste a video, file, or magnet link and it will show up here.",
+                        )
+                    } else {
+                        shown.forEach { task ->
+                            TaskCard(
+                                task = task,
+                                onClick = { onSelectTask(task.id) },
+                                onPause = { viewModel.pause(task.id) },
+                                onResume = { viewModel.resume(task.id) },
+                                onRemove = {
+                                    // removal lives in the detail sheet to prevent accidents
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProtocolBadge(parsed: ParsedLink?) {
+    if (parsed == null) return
+    val label = when (parsed) {
+        is ParsedLink.VideoLink -> "Video · ${parsed.host}"
+        is ParsedLink.DirectLink -> "Direct file"
+        is ParsedLink.MagnetLink -> "Magnet torrent"
+        is ParsedLink.TorrentFileLink -> "Torrent file"
+        is ParsedLink.Unknown -> null
+    } ?: return
+    val type = when (parsed) {
+        is ParsedLink.VideoLink -> com.nimbus.downloader.core.domain.model.DownloadType.VIDEO
+        is ParsedLink.MagnetLink, is ParsedLink.TorrentFileLink ->
+            com.nimbus.downloader.core.domain.model.DownloadType.TORRENT
+        else -> com.nimbus.downloader.core.domain.model.DownloadType.FILE
+    }
+    StatBadge(text = label, container = com.nimbus.downloader.ui.components.containerFor(type), content = accentFor(type))
+}

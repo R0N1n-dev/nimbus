@@ -1,0 +1,162 @@
+package com.nimbus.downloader.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.nimbus.downloader.core.designsystem.components.GhostButton
+import com.nimbus.downloader.core.designsystem.components.IconTile
+import kotlinx.coroutines.launch
+import com.nimbus.downloader.core.designsystem.components.StatBadge
+import com.nimbus.downloader.core.designsystem.format.Format
+import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
+import com.nimbus.downloader.di.appContainer
+import com.nimbus.downloader.core.domain.model.DownloadTask
+import com.nimbus.downloader.core.domain.model.TaskStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
+    if (task == null) return
+    val container = LocalContext.current.appContainer
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconTile(
+                icon = typeIcon(task.type),
+                container = containerFor(task.type),
+                tint = accentFor(task.type),
+                size = 56.dp,
+                iconSize = 26.dp,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.material3.Text(
+                    text = task.title,
+                    style = type.headline,
+                    color = palette.ink,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatBadge(
+                        text = typeLabel(task.type),
+                        container = containerFor(task.type),
+                        content = accentFor(task.type),
+                    )
+                    StatBadge(text = statusLabel(task.status))
+                }
+            }
+        }
+
+        HorizontalDivider(color = palette.outline)
+
+        DetailRow("Address", task.url)
+        if (task.totalBytes > 0) {
+            DetailRow("Size", "${Format.bytes(task.downloadedBytes)} / ${Format.bytes(task.totalBytes)}")
+        }
+        if (task.speedBps > 0) DetailRow("Speed", Format.speed(task.speedBps))
+        DetailRow("Connections", task.connections.toString())
+        task.videoDetails?.let { video ->
+            video.uploader?.let { DetailRow("Uploader", it) }
+            if (video.durationSeconds != null) DetailRow("Duration", Format.duration(video.durationSeconds))
+            if (video.formats.isNotEmpty()) DetailRow("Formats", video.formats.size.toString())
+        }
+        task.torrentDetails?.let { torrent ->
+            DetailRow("Info hash", torrent.infoHash ?: "—")
+            DetailRow("Peers / Seeds", "${torrent.peers} / ${torrent.seeds}")
+            if (torrent.files.isNotEmpty()) DetailRow("Files", torrent.files.size.toString())
+        }
+        task.checksum?.let { checksum ->
+            DetailRow(
+                "Checksum (${checksum.algorithm.displayName})",
+                if (checksum.verified) "Verified · ${checksum.actual.take(16)}…" else "Mismatch",
+            )
+        }
+        task.destinationPath?.let { DetailRow("Saved to", it) }
+        DetailRow("Added", SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(task.createdAt)))
+        task.error?.let { DetailRow("Error", it) }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (task.status) {
+                TaskStatus.DOWNLOADING, TaskStatus.FETCHING_METADATA -> GhostButton(
+                    label = "Pause",
+                    icon = Icons.Rounded.Pause,
+                    onClick = {
+                        scope.launch { container.downloadRepository.pause(task.id) }
+                    },
+                )
+
+                TaskStatus.PAUSED, TaskStatus.QUEUED, TaskStatus.FAILED -> GhostButton(
+                    label = if (task.status == TaskStatus.FAILED) "Retry" else "Resume",
+                    icon = Icons.Rounded.PlayArrow,
+                    onClick = {
+                        scope.launch { container.downloadRepository.resume(task.id) }
+                    },
+                )
+
+                TaskStatus.COMPLETED -> GhostButton(
+                    label = "Remove",
+                    icon = Icons.Rounded.Delete,
+                    onClick = {
+                        scope.launch {
+                            container.downloadRepository.remove(task.id)
+                            onDismiss()
+                        }
+                    },
+                )
+            }
+            GhostButton(
+                label = "Remove from list",
+                icon = Icons.Rounded.Delete,
+                onClick = {
+                    scope.launch {
+                        container.downloadRepository.remove(task.id)
+                        onDismiss()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        androidx.compose.material3.Text(
+            text = label,
+            style = type.label,
+            color = palette.inkFaint,
+        )
+        androidx.compose.material3.Text(
+            text = value,
+            style = type.body,
+            color = palette.ink,
+            maxLines = 3,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+

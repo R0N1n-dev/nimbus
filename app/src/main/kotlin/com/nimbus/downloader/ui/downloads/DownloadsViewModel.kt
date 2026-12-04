@@ -1,0 +1,61 @@
+package com.nimbus.downloader.ui.downloads
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.nimbus.downloader.core.domain.model.DownloadTask
+import com.nimbus.downloader.di.AppContainer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class QueueFilter(val label: String) {
+    ALL("All"),
+    RUNNING("Running"),
+    DONE("Done"),
+    FAILED("Failed"),
+}
+
+class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
+
+    val filter = MutableStateFlow(QueueFilter.ALL)
+
+    val tasks: StateFlow<List<DownloadTask>> =
+        combine(container.downloadRepository.observeAll(), filter) { all, selected ->
+            when (selected) {
+                QueueFilter.ALL -> all
+                QueueFilter.RUNNING -> all.filter {
+                    it.status in setOf(
+                        com.nimbus.downloader.core.domain.model.TaskStatus.QUEUED,
+                        com.nimbus.downloader.core.domain.model.TaskStatus.DOWNLOADING,
+                        com.nimbus.downloader.core.domain.model.TaskStatus.FETCHING_METADATA,
+                        com.nimbus.downloader.core.domain.model.TaskStatus.PAUSED,
+                    )
+                }
+
+                QueueFilter.DONE -> all.filter {
+                    it.status == com.nimbus.downloader.core.domain.model.TaskStatus.COMPLETED
+                }
+
+                QueueFilter.FAILED -> all.filter {
+                    it.status == com.nimbus.downloader.core.domain.model.TaskStatus.FAILED
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), emptyList())
+
+    fun setFilter(value: QueueFilter) {
+        filter.value = value
+    }
+
+    fun pause(id: Long) = viewModelScope.launch { container.downloadRepository.pause(id) }
+
+    fun resume(id: Long) = viewModelScope.launch { container.downloadRepository.resume(id) }
+
+    fun remove(id: Long) = viewModelScope.launch { container.downloadRepository.remove(id) }
+
+    fun pauseAll() = viewModelScope.launch { container.downloadRepository.pauseAll() }
+
+    fun resumeAll() = viewModelScope.launch { container.downloadRepository.resumeAll() }
+}
