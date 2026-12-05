@@ -17,6 +17,9 @@ import com.nimbus.downloader.core.data.repository.DownloadRepositoryImpl
 import com.nimbus.downloader.core.data.security.KeystoreCredentialStore
 import com.nimbus.downloader.core.data.settings.SettingsDataStore
 import com.nimbus.downloader.core.data.storage.MediaStoreWriter
+import com.nimbus.downloader.core.data.target.DownloadTarget
+import com.nimbus.downloader.core.data.target.WebDavConfig
+import com.nimbus.downloader.core.data.target.WebDavTarget
 import com.nimbus.downloader.core.domain.engine.DirectDownloadEngine
 import com.nimbus.downloader.core.domain.engine.TorrentEngine
 import com.nimbus.downloader.core.domain.engine.VideoExtractionEngine
@@ -112,6 +115,21 @@ class AppContainer(private val appContext: Context) {
         AddDownloadUseCase(downloadRepository, settingsRepository)
     }
 
+    val downloadTarget: DownloadTarget by lazy {
+        WebDavTarget(okHttp) {
+            val snapshot = settingsRepository.current()
+            if (!snapshot.webdavEnabled || snapshot.webdavBaseUrl.isNullOrBlank()) {
+                return@WebDavTarget null
+            }
+            WebDavConfig(
+                baseUrl = snapshot.webdavBaseUrl!!,
+                username = snapshot.webdavUsername,
+                password = credentialRepository.read("webdav_password")?.concatToString(),
+                remoteDir = snapshot.webdavRemoteDir,
+            )
+        }
+    }
+
     val rssFeedStore: RssFeedStore by lazy {
         RssFeedStore(File(appContext.filesDir, "feeds.txt"))
     }
@@ -134,6 +152,7 @@ class AppContainer(private val appContext: Context) {
             videoEngine = videoEngine,
             torrentEngine = torrentEngine,
             mediaStoreWriter = mediaStoreWriter,
+            downloadTarget = downloadTarget,
             constraintChecker = { task -> checker(task) },
         )
     }

@@ -29,6 +29,7 @@ data class DownloadTask(
     val fileName: String?,
     val type: DownloadType,
     val status: TaskStatus,
+    val priority: Int = 0,
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val speedBps: Long = 0L,
@@ -87,6 +88,13 @@ data class TorrentDetails(
     val seeds: Int = 0,
     val files: List<TorrentFileEntry> = emptyList(),
     val trackerCount: Int = 0,
+)
+
+data class PlaylistEntry(
+    val id: String,
+    val url: String,
+    val title: String,
+    val durationSeconds: Long? = null,
 )
 
 data class TorrentFileEntry(

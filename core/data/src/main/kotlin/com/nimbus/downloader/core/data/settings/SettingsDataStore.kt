@@ -49,6 +49,12 @@ class SettingsDataStore constructor(
         val nightEnabled = booleanPreferencesKey("night_enabled")
         val nightStart = intPreferencesKey("night_start")
         val nightEnd = intPreferencesKey("night_end")
+        val videoMaxHeight = intPreferencesKey("video_max_height")
+        val videoSubtitleLang = stringPreferencesKey("video_subtitle_lang")
+        val webdavEnabled = booleanPreferencesKey("webdav_enabled")
+        val webdavBaseUrl = stringPreferencesKey("webdav_base_url")
+        val webdavUsername = stringPreferencesKey("webdav_username")
+        val webdavRemoteDir = stringPreferencesKey("webdav_remote_dir")
     }
 
     private val defaults = SettingsSnapshot()
@@ -82,6 +88,12 @@ class SettingsDataStore constructor(
             nightScheduleEnabled = prefs[Keys.nightEnabled] ?: defaults.nightScheduleEnabled,
             nightStartHour = prefs[Keys.nightStart] ?: defaults.nightStartHour,
             nightEndHour = prefs[Keys.nightEnd] ?: defaults.nightEndHour,
+            videoMaxHeight = prefs[Keys.videoMaxHeight],
+            videoSubtitleLang = prefs[Keys.videoSubtitleLang]?.takeIf { it.isNotBlank() },
+            webdavEnabled = prefs[Keys.webdavEnabled] ?: defaults.webdavEnabled,
+            webdavBaseUrl = prefs[Keys.webdavBaseUrl]?.takeIf { it.isNotBlank() },
+            webdavUsername = prefs[Keys.webdavUsername]?.takeIf { it.isNotBlank() },
+            webdavRemoteDir = prefs[Keys.webdavRemoteDir]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -136,6 +148,21 @@ class SettingsDataStore constructor(
         it[Keys.nightEnabled] = enabled
         it[Keys.nightStart] = startHour.coerceIn(0, 23)
         it[Keys.nightEnd] = endHour.coerceIn(0, 23)
+    }
+
+    override suspend fun setVideoMaxHeight(height: Int?) = edit { prefs ->
+        if (height == null) prefs.remove(Keys.videoMaxHeight) else prefs[Keys.videoMaxHeight] = height
+    }
+
+    override suspend fun setVideoSubtitleLang(lang: String?) = edit { prefs ->
+        if (lang.isNullOrBlank()) prefs.remove(Keys.videoSubtitleLang) else prefs[Keys.videoSubtitleLang] = lang.trim()
+    }
+
+    override suspend fun setWebDavTarget(enabled: Boolean, baseUrl: String?, username: String?, remoteDir: String?) = edit {
+        it[Keys.webdavEnabled] = enabled
+        if (baseUrl.isNullOrBlank()) it.remove(Keys.webdavBaseUrl) else it[Keys.webdavBaseUrl] = baseUrl.trim()
+        if (username.isNullOrBlank()) it.remove(Keys.webdavUsername) else it[Keys.webdavUsername] = username.trim()
+        if (remoteDir.isNullOrBlank()) it.remove(Keys.webdavRemoteDir) else it[Keys.webdavRemoteDir] = remoteDir.trim()
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

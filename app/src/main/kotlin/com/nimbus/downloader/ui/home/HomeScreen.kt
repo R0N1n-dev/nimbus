@@ -102,6 +102,16 @@ fun HomeScreen(
         viewModel.messages.collect { snackbar.showSnackbar(it) }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.duplicates.collect { existingId ->
+            val result = snackbar.showSnackbar("Already in your library", actionLabel = "Open")
+            if (result == SnackbarResult.ActionPerformed) onSelectTask(existingId)
+        }
+    }
+
+    val playlistEntries by viewModel.playlistEntries.collectAsStateWithLifecycle()
+    val resolvingPlaylist by viewModel.resolvingPlaylist.collectAsStateWithLifecycle()
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -194,6 +204,13 @@ fun HomeScreen(
                                 if (text.isNotEmpty()) viewModel.onLinkChanged(text)
                             },
                         )
+                        if (parsed is ParsedLink.VideoLink) {
+                            GhostButton(
+                                label = if (resolvingPlaylist) "Checking" else "Playlist",
+                                enabled = !resolvingPlaylist && link.isNotBlank(),
+                                onClick = viewModel::resolvePlaylist,
+                            )
+                        }
                         PillButton(
                             label = "Add",
                             icon = Icons.Rounded.Add,
@@ -278,6 +295,14 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
+        )
+    }
+
+    playlistEntries?.let { entries ->
+        PlaylistPickerSheet(
+            entries = entries,
+            onDismiss = viewModel::dismissPlaylist,
+            onAdd = viewModel::addPlaylistEntries,
         )
     }
 }

@@ -81,6 +81,7 @@ fun DownloadTask.toEntity(): DownloadEntity = DownloadEntity(
     fileName = fileName,
     type = type.name,
     status = status.name,
+    priority = priority,
     totalBytes = totalBytes,
     downloadedBytes = downloadedBytes,
     speedBps = speedBps,

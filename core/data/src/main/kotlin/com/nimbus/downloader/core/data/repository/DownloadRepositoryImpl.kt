@@ -8,6 +8,7 @@ import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.core.domain.repository.DownloadRepository
 import com.nimbus.downloader.core.domain.repository.NewDownload
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class DownloadRepositoryImpl constructor(
@@ -41,6 +42,7 @@ class DownloadRepositoryImpl constructor(
             fileName = download.fileName,
             type = download.type.name,
             status = TaskStatus.QUEUED.name,
+            priority = 0,
             totalBytes = 0,
             downloadedBytes = 0,
             speedBps = 0,
@@ -102,4 +104,13 @@ class DownloadRepositoryImpl constructor(
     override suspend fun resumeAll() = dao.resumeAll()
 
     override suspend fun clearCompleted() = dao.clearCompleted()
+
+    override suspend fun reorder(ids: List<Long>) {
+        val all = dao.observeAll().first()
+        val queuedIds = ids.filter { id -> all.any { it.id == id && it.status == TaskStatus.QUEUED.name } }
+        val count = queuedIds.size
+        queuedIds.forEachIndexed { index, id ->
+            dao.updatePriority(id, count - 1 - index)
+        }
+    }
 }

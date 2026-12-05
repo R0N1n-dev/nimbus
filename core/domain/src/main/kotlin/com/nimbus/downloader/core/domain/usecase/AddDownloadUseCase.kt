@@ -2,10 +2,13 @@ package com.nimbus.downloader.core.domain.usecase
 
 import com.nimbus.downloader.core.domain.link.LinkParser
 import com.nimbus.downloader.core.domain.link.ParsedLink
+import com.nimbus.downloader.core.domain.link.UrlNormalizer
 import com.nimbus.downloader.core.domain.model.DownloadType
+import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.core.domain.repository.DownloadRepository
 import com.nimbus.downloader.core.domain.repository.NewDownload
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
+import kotlinx.coroutines.flow.first
 
 class ParseLinkUseCase {
     operator fun invoke(input: String): ParsedLink = LinkParser.parse(input)
@@ -19,6 +22,12 @@ class AddDownloadUseCase(
         val parsed = LinkParser.parse(input)
         if (parsed is ParsedLink.Unknown) {
             return Result.failure(IllegalArgumentException("No downloadable link detected"))
+        }
+        val url = (parsed as? ParsedLink.MagnetLink)?.uri ?: urlOf(parsed)
+        val existing = repository.observeAll().first()
+            .firstOrNull { it.status != TaskStatus.FAILED && UrlNormalizer.normalize(it.url) == UrlNormalizer.normalize(url) }
+        if (existing != null) {
+            return Result.failure(DuplicateDownloadException(existing.id))
         }
         val snapshot = settings.current()
         val type = LinkParser.detectType(parsed)

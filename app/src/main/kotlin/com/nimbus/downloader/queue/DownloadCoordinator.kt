@@ -15,6 +15,7 @@ import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.retry.ExponentialBackoff
 import com.nimbus.downloader.core.domain.schedule.ScheduleWindow
 import com.nimbus.downloader.core.data.storage.MediaStoreWriter
+import com.nimbus.downloader.core.data.target.DownloadTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,7 @@ class DownloadCoordinator(
     private val videoEngine: VideoExtractionEngine,
     private val torrentEngine: TorrentEngine,
     private val mediaStoreWriter: MediaStoreWriter,
+    private val downloadTarget: DownloadTarget? = null,
     private val constraintChecker: (DownloadTask) -> Boolean = { true },
 ) {
     private val jobs = ConcurrentHashMap<Long, Job>()
@@ -263,6 +265,9 @@ class DownloadCoordinator(
     }
 
     private suspend fun publishFile(task: DownloadTask, staged: File, displayName: String): String? {
+        downloadTarget?.let { target ->
+            runCatching { target.upload(staged, displayName) }
+        }
         val inferred = MediaStoreWriter.Category.fromName(displayName)
         val category = if (inferred == MediaStoreWriter.Category.OTHER && task.type == DownloadType.VIDEO) {
             MediaStoreWriter.Category.VIDEO
@@ -319,17 +324,25 @@ class DownloadCoordinator(
     private fun videoFlow(task: DownloadTask) = kotlinx.coroutines.flow.flow {
         val resolved = videoEngine.resolve(task.url).getOrNull()
         if (resolved != null && resolved.formats.isNotEmpty()) {
+            val snapshot = runCatching { settings.current() }.getOrNull()
+            var details = resolved
+            val presetLang = snapshot?.videoSubtitleLang
+            if (details.selectedSubtitleLang == null && presetLang != null &&
+                details.subtitles.any { it.lang == presetLang }
+            ) {
+                details = details.copy(selectedSubtitleLang = presetLang)
+            }
             repository.get(task.id)?.let { current ->
                 repository.update(
                     current.copy(
                         title = current.title.ifEmpty { resolved.extractor },
-                        videoDetails = resolved,
+                        videoDetails = details,
                     ),
                 )
             }
-            val format = pickFormat(resolved)
+            val format = pickFormat(details, snapshot?.videoMaxHeight)
                 ?: throw IllegalStateException("No downloadable format found for this video")
-            emitAll(videoEngine.resolveToDirect(resolved, format))
+            emitAll(videoEngine.resolveToDirect(details, format))
         } else {
             emitAll(
                 directEngine.run(
@@ -344,16 +357,30 @@ class DownloadCoordinator(
         }
     }
 
-    private fun pickFormat(details: com.nimbus.downloader.core.domain.model.VideoDetails) =
-        details.formats.firstOrNull { it.id == details.selectedFormatId && it.directUrl != null }
-            ?: details.formats
-                .filter { it.directUrl != null }
-                .sortedWith(
+    private fun pickFormat(
+        details: com.nimbus.downloader.core.domain.model.VideoDetails,
+        maxHeightCap: Int?,
+    ): com.nimbus.downloader.core.domain.model.MediaFormat? {
+        val candidates = details.formats
+            .filter { it.directUrl != null }
+            .sortedWith(
                 compareByDescending<com.nimbus.downloader.core.domain.model.MediaFormat> { it.kind == MediaKind.VIDEO }
                     .thenByDescending { it.height ?: 0 }
                     .thenByDescending { it.filesizeBytes ?: 0L },
             )
-            .firstOrNull()
+        val capped = maxHeightCap?.let { cap ->
+            candidates.firstOrNull { candidate -> candidate.height?.let { it <= cap } == true }
+        }
+        val autoPick = candidates.firstOrNull()
+        val manualPick = details.selectedFormatId
+            ?.let { id -> candidates.firstOrNull { it.id == id } }
+        val isManualOverride = manualPick != null && manualPick.id != autoPick?.id
+        return when {
+            isManualOverride -> manualPick
+            capped != null -> capped
+            else -> manualPick ?: autoPick
+        }
+    }
 
     private fun isPermanent(reason: String): Boolean {
         val text = reason.lowercase()

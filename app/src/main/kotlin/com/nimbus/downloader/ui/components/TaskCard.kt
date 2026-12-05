@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -57,6 +59,7 @@ fun TaskCard(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     segments: List<Float>? = null,
+    dragHandleModifier: Modifier? = null,
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
@@ -143,6 +146,14 @@ fun TaskCard(
             modifier = Modifier.padding(end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (dragHandleModifier != null && task.status == TaskStatus.QUEUED) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Reorder",
+                    tint = palette.inkFaint,
+                    modifier = dragHandleModifier,
+                )
+            }
             when (task.status) {
                 TaskStatus.DOWNLOADING, TaskStatus.FETCHING_METADATA -> RoundIconButton(
                     icon = Icons.Rounded.Pause,

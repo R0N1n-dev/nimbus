@@ -35,6 +35,7 @@ interface DownloadRepository {
     suspend fun pauseAll()
     suspend fun resumeAll()
     suspend fun clearCompleted()
+    suspend fun reorder(ids: List<Long>)
 }
 
 data class SettingsSnapshot(
@@ -62,6 +63,12 @@ data class SettingsSnapshot(
     val nightScheduleEnabled: Boolean = false,
     val nightStartHour: Int = 22,
     val nightEndHour: Int = 7,
+    val videoMaxHeight: Int? = null,
+    val videoSubtitleLang: String? = null,
+    val webdavEnabled: Boolean = false,
+    val webdavBaseUrl: String? = null,
+    val webdavUsername: String? = null,
+    val webdavRemoteDir: String? = null,
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -90,6 +97,9 @@ interface SettingsRepository {
     suspend fun setOnboardingDone(done: Boolean)
     suspend fun setProtocolConnections(type: DownloadType, count: Int)
     suspend fun setNightSchedule(enabled: Boolean, startHour: Int, endHour: Int)
+    suspend fun setVideoMaxHeight(height: Int?)
+    suspend fun setVideoSubtitleLang(lang: String?)
+    suspend fun setWebDavTarget(enabled: Boolean, baseUrl: String?, username: String?, remoteDir: String?)
 }
 
 interface CredentialRepository {

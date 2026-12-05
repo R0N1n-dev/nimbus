@@ -1,5 +1,6 @@
 package com.nimbus.downloader.ui.downloads
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +22,25 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nimbus.downloader.core.designsystem.components.EmptyState
 import com.nimbus.downloader.core.designsystem.components.GhostButton
 import com.nimbus.downloader.core.designsystem.components.LargeTopBar
 import com.nimbus.downloader.core.designsystem.components.SoftChip
+import com.nimbus.downloader.core.domain.model.TaskStatus
 import com.nimbus.downloader.di.appContainer
 import com.nimbus.downloader.ui.components.TaskCard
 
@@ -100,29 +110,16 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 4.dp,
-                    bottom = 24.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(tasks, key = { it.id }) { task ->
-                    TaskCard(
-                        task = task,
-                        segments = segmentMap[task.id],
-                        onClick = { onSelectTask(task.id) },
-                        onPause = { viewModel.pause(task.id) },
-                        onResume = { viewModel.resume(task.id) },
-                        onRemove = { viewModel.remove(task.id) },
-                    )
-                }
-            }
+            ReorderableQueue(
+                tasks = tasks,
+                segmentMap = segmentMap,
+                onSelectTask = onSelectTask,
+                onPause = viewModel::pause,
+                onResume = viewModel::resume,
+                onRemove = viewModel::remove,
+                onReorder = viewModel::reorder,
+                modifier = Modifier.weight(1f),
+            )
         }
         }
         SnackbarHost(
@@ -131,5 +128,112 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
                 .align(androidx.compose.ui.Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
         )
+    }
+}
+
+@Composable
+private fun ReorderableQueue(
+    tasks: List<com.nimbus.downloader.core.domain.model.DownloadTask>,
+    segmentMap: Map<Long, List<Float>>,
+    onSelectTask: (Long) -> Unit,
+    onPause: (Long) -> Unit,
+    onResume: (Long) -> Unit,
+    onRemove: (Long) -> Unit,
+    onReorder: (List<Long>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
+    var order by remember { mutableStateOf(tasks) }
+    val centers = remember { mutableStateMapOf<Long, Float>() }
+
+    LaunchedEffect(tasks) {
+        if (dragId == null) order = tasks
+    }
+
+    val resolveSwaps = resolveSwaps@{
+        val id = dragId ?: return@resolveSwaps
+        val list = order.toMutableList()
+        while (true) {
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) break
+            val target = if (dragOffsetY > 0) index + 1 else index - 1
+            if (target !in list.indices) break
+            val myCenter = centers[id] ?: break
+            val neighbor = list[target]
+            val neighborCenter = centers[neighbor.id] ?: break
+            val visualCenter = myCenter + dragOffsetY
+            val crossed = if (dragOffsetY > 0) visualCenter > neighborCenter else visualCenter < neighborCenter
+            if (!crossed) break
+            dragOffsetY -= neighborCenter - myCenter
+            val dragged = list[index]
+            list[index] = neighbor
+            list[target] = dragged
+        }
+        order = list
+        Unit
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = 4.dp,
+            bottom = 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(order, key = { it.id }) { item ->
+            val task = tasks.firstOrNull { it.id == item.id } ?: item
+            val dragModifier = if (task.status == TaskStatus.QUEUED) {
+                Modifier.pointerInput("reorder") {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            dragId = task.id
+                            dragOffsetY = 0f
+                            order = tasks
+                        },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragOffsetY += amount.y
+                            resolveSwaps()
+                        },
+                        onDragEnd = {
+                            onReorder(order.map { it.id })
+                            dragId = null
+                            dragOffsetY = 0f
+                        },
+                        onDragCancel = {
+                            dragId = null
+                            dragOffsetY = 0f
+                        },
+                    )
+                }
+            } else {
+                null
+            }
+            Box(
+                modifier = Modifier
+                    .zIndex(if (dragId == task.id) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (dragId == task.id) dragOffsetY else 0f
+                        shadowElevation = if (dragId == task.id) 24f else 0f
+                    }
+                    .onGloballyPositioned { coordinates ->
+                        centers[task.id] = coordinates.positionInRoot().y + coordinates.size.height / 2f
+                    },
+            ) {
+                TaskCard(
+                    task = task,
+                    segments = segmentMap[task.id],
+                    onClick = { onSelectTask(task.id) },
+                    onPause = { onPause(task.id) },
+                    onResume = { onResume(task.id) },
+                    onRemove = { onRemove(task.id) },
+                    dragHandleModifier = dragModifier?.padding(horizontal = 8.dp),
+                )
+            }
+        }
     }
 }

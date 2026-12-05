@@ -19,6 +19,7 @@ class DownloadDao(private val db: NimbusDb) {
             fileName = c.getStringOrNull("fileName"),
             type = c.getString(c.getColumnIndexOrThrow("type")),
             status = c.getString(c.getColumnIndexOrThrow("status")),
+            priority = c.getInt(c.getColumnIndexOrThrow("priority")),
             totalBytes = c.getLong(c.getColumnIndexOrThrow("totalBytes")),
             downloadedBytes = c.getLong(c.getColumnIndexOrThrow("downloadedBytes")),
             speedBps = c.getLong(c.getColumnIndexOrThrow("speedBps")),
@@ -62,6 +63,7 @@ class DownloadDao(private val db: NimbusDb) {
         put("fileName", fileName)
         put("type", type)
         put("status", status)
+        put("priority", priority)
         put("totalBytes", totalBytes)
         put("downloadedBytes", downloadedBytes)
         put("speedBps", speedBps)
@@ -101,7 +103,13 @@ class DownloadDao(private val db: NimbusDb) {
 
     fun observeActive(): Flow<List<DownloadEntity>> = observed {
         query(
-            "SELECT * FROM downloads WHERE status IN ('QUEUED','FETCHING_METADATA','DOWNLOADING') ORDER BY createdAt DESC",
+            "SELECT * FROM downloads WHERE status IN ('QUEUED','FETCHING_METADATA','DOWNLOADING') ORDER BY priority DESC, createdAt DESC",
+        )
+    }
+
+    fun observeQueued(): Flow<List<DownloadEntity>> = observed {
+        query(
+            "SELECT * FROM downloads WHERE status = 'QUEUED' ORDER BY priority DESC, createdAt DESC",
         )
     }
 
@@ -196,6 +204,14 @@ class DownloadDao(private val db: NimbusDb) {
 
     suspend fun delete(id: Long) = withContext(Dispatchers.IO) {
         db.writableDatabase.delete("downloads", "id = ?", arrayOf(id.toString()))
+        db.notifyChanged()
+    }
+
+    suspend fun updatePriority(id: Long, priority: Int) = withContext(Dispatchers.IO) {
+        db.writableDatabase.execSQL(
+            "UPDATE downloads SET priority = ? WHERE id = ?",
+            arrayOf<Any>(priority, id),
+        )
         db.notifyChanged()
     }
 

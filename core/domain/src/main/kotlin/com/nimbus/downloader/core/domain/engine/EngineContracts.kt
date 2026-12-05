@@ -2,6 +2,7 @@ package com.nimbus.downloader.core.domain.engine
 
 import com.nimbus.downloader.core.domain.model.ChecksumSpec
 import com.nimbus.downloader.core.domain.model.MediaFormat
+import com.nimbus.downloader.core.domain.model.PlaylistEntry
 import com.nimbus.downloader.core.domain.model.TorrentFileEntry
 import com.nimbus.downloader.core.domain.model.VideoDetails
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,9 @@ interface DirectDownloadEngine {
 
 interface VideoExtractionEngine {
     suspend fun resolve(url: String, headers: Map<String, String> = emptyMap()): Result<VideoDetails>
+    suspend fun resolvePlaylist(url: String, headers: Map<String, String> = emptyMap()): Result<List<PlaylistEntry>> =
+        Result.failure(UnsupportedOperationException("Playlist resolution is not supported by this engine"))
+
     fun download(video: VideoDetails, format: MediaFormat): Flow<EngineEvent> = resolveToDirect(video, format)
     fun resolveToDirect(video: VideoDetails, format: MediaFormat): Flow<EngineEvent>
     val engineName: String

@@ -53,7 +53,8 @@ class NimbusDb private constructor(context: Context) :
                 checksumExpected TEXT,
                 checksumActual TEXT,
                 constraintName TEXT NOT NULL DEFAULT 'ANY',
-                sequential INTEGER NOT NULL DEFAULT 0
+                sequential INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
         )
@@ -93,6 +94,9 @@ class NimbusDb private constructor(context: Context) :
             db.execSQL("ALTER TABLE downloads ADD COLUMN videoSubtitlesJson TEXT")
             db.execSQL("ALTER TABLE downloads ADD COLUMN videoSubtitleLang TEXT")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -100,7 +104,7 @@ class NimbusDb private constructor(context: Context) :
     }
 
     companion object {
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
 
         @Volatile
         private var instance: NimbusDb? = null

@@ -6,6 +6,7 @@ import com.nimbus.downloader.core.domain.engine.VideoExtractionEngine
 import java.io.File
 import com.nimbus.downloader.core.domain.model.MediaFormat
 import com.nimbus.downloader.core.domain.model.MediaKind
+import com.nimbus.downloader.core.domain.model.PlaylistEntry
 import com.nimbus.downloader.core.domain.model.SubtitleTrack
 import com.nimbus.downloader.core.domain.model.VideoDetails
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,52 @@ class YtDlpVideoEngine constructor(
                 parseVideoJson(stdout, url)
             }
         }
+
+    override suspend fun resolvePlaylist(url: String, headers: Map<String, String>): Result<List<PlaylistEntry>> =
+        withContext(Dispatchers.IO) {
+            val binary = binaryPathProvider()
+                ?: return@withContext Result.failure(
+                    UnsupportedOperationException(
+                        "Video extraction engine is not bundled in this build. " +
+                            "Provide a yt-dlp binary path to enable it.",
+                    ),
+                )
+            runCatching {
+                val process = ProcessBuilder(
+                    binary,
+                    "--flat-playlist",
+                    "--dump-single-json",
+                    "--no-warnings",
+                    url,
+                ).redirectErrorStream(false).start()
+
+                val stdout = process.inputStream.bufferedReader().readText()
+                val exit = process.waitFor()
+                if (exit != 0) {
+                    val err = process.errorStream.bufferedReader().readText().lineSequence().firstOrNull() ?: ""
+                    throw IllegalStateException(err.ifBlank { "Playlist resolution failed (exit $exit)" })
+                }
+                parsePlaylistJson(stdout)
+            }
+        }
+
+    private fun parsePlaylistJson(payload: String): List<PlaylistEntry> {
+        val root = json.parseToJsonElement(payload).jsonObject
+        val entries = root["entries"]?.jsonArray ?: kotlinx.serialization.json.JsonArray(emptyList())
+        return entries.mapIndexedNotNull { index, element ->
+            val entry = runCatching { element.jsonObject }.getOrNull() ?: return@mapIndexedNotNull null
+            val id = entry["id"]?.jsonPrimitive?.content ?: index.toString()
+            val link = entry["webpage_url"]?.jsonPrimitive?.content
+                ?: entry["url"]?.jsonPrimitive?.content
+                ?: return@mapIndexedNotNull null
+            PlaylistEntry(
+                id = id,
+                url = link,
+                title = entry["title"]?.jsonPrimitive?.content ?: "Entry ${index + 1}",
+                durationSeconds = entry["duration"]?.jsonPrimitive?.longOrNull,
+            )
+        }
+    }
 
     private fun parseVideoJson(payload: String, url: String): VideoDetails {
         val root = json.parseToJsonElement(payload).jsonObject

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
@@ -16,6 +17,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -203,6 +205,49 @@ fun SettingsScreen() {
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "VIDEO PRESET")
+                ColumnCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Applied when a video is added. Pick a format in the detail sheet to override it for one download.",
+                            style = type.bodySmall,
+                            color = palette.inkMuted,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(text = "Quality ceiling", style = type.titleSmall, color = palette.ink)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                qualityOptions.forEach { (height, label) ->
+                                    SoftChip(
+                                        label = label,
+                                        selected = snapshot.videoMaxHeight == height,
+                                        onClick = { viewModel.setVideoMaxHeight(height) },
+                                    )
+                                }
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(text = "Subtitles", style = type.titleSmall, color = palette.ink)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                subtitleOptions.forEach { (lang, label) ->
+                                    SoftChip(
+                                        label = label,
+                                        selected = snapshot.videoSubtitleLang == lang,
+                                        onClick = { viewModel.setVideoSubtitleLang(lang) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(title = "BEHAVIOR")
                 ColumnCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -284,6 +329,16 @@ fun SettingsScreen() {
                         )
                     }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "DOWNLOAD TARGETS")
+                val webdavPasswordStored by viewModel.webdavPasswordStored.collectAsStateWithLifecycle()
+                WebDavSection(
+                    snapshot = snapshot,
+                    passwordStored = webdavPasswordStored,
+                    onSave = viewModel::saveWebDav,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -496,6 +551,123 @@ private fun YtDlpField(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+private val qualityOptions = listOf(
+    null to "Best",
+    2160 to "2160p",
+    1440 to "1440p",
+    1080 to "1080p",
+    720 to "720p",
+    480 to "480p",
+    360 to "360p",
+)
+
+private val subtitleOptions = listOf(
+    null to "Off",
+    "en" to "English",
+    "es" to "Spanish",
+    "fr" to "French",
+    "de" to "German",
+    "pt" to "Portuguese",
+    "ru" to "Russian",
+    "ja" to "Japanese",
+    "ko" to "Korean",
+    "zh" to "Chinese",
+)
+
+@Composable
+private fun WebDavSection(
+    snapshot: SettingsSnapshot,
+    passwordStored: Boolean,
+    onSave: (Boolean, String?, String?, String?, String?) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    var enabled by remember(snapshot.webdavEnabled) { mutableStateOf(snapshot.webdavEnabled) }
+    var urlDraft by remember(snapshot.webdavBaseUrl) { mutableStateOf(snapshot.webdavBaseUrl.orEmpty()) }
+    var userDraft by remember(snapshot.webdavUsername) { mutableStateOf(snapshot.webdavUsername.orEmpty()) }
+    var passDraft by remember { mutableStateOf("") }
+    var dirDraft by remember(snapshot.webdavRemoteDir) { mutableStateOf(snapshot.webdavRemoteDir ?: "Nimbus") }
+
+    ColumnCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Push finished files to a WebDAV server (Nextcloud, Synology, self-hosted). Runs after each download completes.",
+                style = type.bodySmall,
+                color = palette.inkMuted,
+            )
+            ToggleRow(
+                title = "Copy finished downloads",
+                description = if (enabled) "Files upload when they finish" else "Uploads are off",
+                checked = enabled,
+                onChange = { enabled = it },
+            )
+            if (enabled) {
+                LabeledField(label = "Server URL", value = urlDraft, hint = "https://cloud.example.com/remote.php/dav/files/me", onDraft = { urlDraft = it })
+                LabeledField(label = "Username", value = userDraft, hint = "you@example.com", onDraft = { userDraft = it })
+                LabeledField(
+                    label = if (passwordStored) "Password (leave blank to keep)" else "Password",
+                    value = passDraft,
+                    hint = "••••••••",
+                    onDraft = { passDraft = it },
+                    hidden = true,
+                )
+                LabeledField(label = "Folder", value = dirDraft, hint = "Nimbus", onDraft = { dirDraft = it })
+                PillButton(
+                    label = "Save & test",
+                    onClick = {
+                        onSave(
+                            enabled,
+                            urlDraft.ifBlank { null },
+                            userDraft.ifBlank { null },
+                            passDraft,
+                            dirDraft.ifBlank { null },
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledField(
+    label: String,
+    value: String,
+    hint: String,
+    onDraft: (String) -> Unit,
+    hidden: Boolean = false,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = type.titleSmall, color = palette.ink)
+        ColumnCard(Modifier.fillMaxWidth(), outlined = true) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onDraft,
+                singleLine = true,
+                visualTransformation = if (hidden) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                textStyle = type.mono.copy(color = palette.ink),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = hint,
+                                style = type.mono,
+                                color = palette.inkMuted.copy(alpha = 0.5f),
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
         }
     }
 }

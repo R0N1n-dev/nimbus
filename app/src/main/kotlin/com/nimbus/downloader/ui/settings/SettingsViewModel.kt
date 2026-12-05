@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
@@ -42,6 +43,15 @@ class SettingsViewModel(
 
     private val _installingFfmpeg = MutableStateFlow(false)
     val installingFfmpeg: StateFlow<Boolean> = _installingFfmpeg
+
+    private val _webdavPasswordStored = MutableStateFlow(false)
+    val webdavPasswordStored: StateFlow<Boolean> = _webdavPasswordStored.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _webdavPasswordStored.value = container.credentialRepository.read("webdav_password") != null
+        }
+    }
 
     fun installFfmpeg() = viewModelScope.launch {
         if (_installingFfmpeg.value) return@launch
@@ -107,6 +117,41 @@ class SettingsViewModel(
 
     fun setNightSchedule(enabled: Boolean, startHour: Int, endHour: Int) = viewModelScope.launch {
         repository.setNightSchedule(enabled, startHour, endHour)
+    }
+
+    fun setVideoMaxHeight(height: Int?) = viewModelScope.launch {
+        repository.setVideoMaxHeight(height)
+    }
+
+    fun setVideoSubtitleLang(lang: String?) = viewModelScope.launch {
+        repository.setVideoSubtitleLang(lang)
+    }
+
+    fun saveWebDav(
+        enabled: Boolean,
+        baseUrl: String?,
+        username: String?,
+        password: String?,
+        remoteDir: String?,
+    ) = viewModelScope.launch {
+        if (password != null) {
+            if (password.isBlank()) {
+                container.credentialRepository.delete("webdav_password")
+                _webdavPasswordStored.value = false
+            } else {
+                container.credentialRepository.store("webdav_password", password.toCharArray())
+                _webdavPasswordStored.value = true
+            }
+        }
+        repository.setWebDavTarget(enabled, baseUrl, username, remoteDir)
+        if (enabled && !baseUrl.isNullOrBlank()) {
+            container.downloadTarget.test().fold(
+                onSuccess = { _messages.tryEmit("WebDAV server reachable") },
+                onFailure = { _messages.tryEmit("WebDAV test failed: ${it.message}") },
+            )
+        } else {
+            _messages.tryEmit("Saved")
+        }
     }
 
     fun exportQueue(uri: Uri) = viewModelScope.launch {

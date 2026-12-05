@@ -33,7 +33,7 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
 
     val tasks: StateFlow<List<DownloadTask>> =
         combine(container.downloadRepository.observeAll(), filter) { all, selected ->
-            when (selected) {
+            val visible = when (selected) {
                 QueueFilter.ALL -> all
                 QueueFilter.RUNNING -> all.filter {
                     it.status in setOf(
@@ -52,6 +52,10 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
                     it.status == com.nimbus.downloader.core.domain.model.TaskStatus.FAILED
                 }
             }
+            visible.sortedWith(
+                compareByDescending<DownloadTask> { it.priority }
+                    .thenByDescending { it.createdAt },
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), emptyList())
 
     fun setFilter(value: QueueFilter) {
@@ -79,4 +83,8 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     fun pauseAll() = viewModelScope.launch { container.downloadRepository.pauseAll() }
 
     fun resumeAll() = viewModelScope.launch { container.downloadRepository.resumeAll() }
+
+    fun reorder(ids: List<Long>) = viewModelScope.launch {
+        container.downloadRepository.reorder(ids)
+    }
 }
