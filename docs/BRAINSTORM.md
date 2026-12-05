@@ -77,6 +77,49 @@ impact/effort. Shipped items marked.
 13. **Bridge protocol** — optional desktop companion for remote queueing.
 14. **Multi-part video merging** — HLS/DASH segment downloads with ffmpeg concat.
 
+## Feature candidates (tiered brainstorm)
+
+### Tier 1 — build next (high impact, fits local-first)
+1. **Playlist & channel picker** — yt-dlp `--flat-playlist` resolve, pick
+   entries with checkboxes, batch-queue the selection. Biggest gap for the
+   video-first audience.
+2. **Download targets (WebDAV / SMB / SFTP)** — push finished files to a
+   user-supplied server; no accounts, pure settings. Turns Nimbus into a
+   grab-and-deliver tool.
+3. **Queue priorities + drag reorder** — priority column in DB, reorder
+   handle on Queue cards, coordinator pops highest priority first.
+4. **Saved format presets** — "always 1080p mp4 + English subs, skip mux if
+   combined exists"; applied on add, overridable per task.
+5. **Duplicate detection** — URL + content-hash check on add with an
+   "already in Library" prompt and a jump link.
+
+### Tier 2 — strong additions (medium impact, low–medium effort)
+6. **Storage dashboard** — space used per type/site, biggest files, quick
+   "clean completed" actions. Plain stats, no charts.
+7. **Multi-select queue actions** — select many → pause/resume/remove/export.
+8. **Per-feed rules** — title regex filter, max episodes, only-newer-than.
+9. **Tags with pastel colors** — tag tasks, filter by tag in Queue/Library,
+   FTS already indexes the rest.
+10. **Engine updaters** — check yt-dlp/ffmpeg versions against upstream and
+    offer one-tap update with changelog note.
+11. **SOCKS5/HTTP proxy setting** — routes HTTP/HLS/DASH engines through a
+    user proxy; privacy win, one settings field per engine.
+12. **Launcher shortcuts** — long-press app icon: Add link, Queue, Library.
+
+### Tier 3 — polish and power users (lower impact, niche)
+13. **Folder rules** — auto-file completions into subfolders by type, site,
+    or date pattern.
+14. **Battery-aware throttling** — drop connection counts under 15% battery
+    or while charging slowly.
+15. **Torrent preview** — play sequential torrent pieces while downloading.
+16. **Integrity sweep** — re-verify checksums of the whole library on demand.
+17. **Accent editor** — pick pastel accent pairs; fun but shallow.
+
+### Explicitly not planned
+- Charts/dashboards for their own sake (pie charts, speed graphs)
+- Accounts, telemetry, cloud relay services
+- Notification listening (share-target already covers link capture)
+
 ## UX polish backlog
 - Drag-to-reorder queue with pinned priority (needs a priority column in DB)
 - Per-task ETA with confidence band (speed stddev; plain ETA shipped)
