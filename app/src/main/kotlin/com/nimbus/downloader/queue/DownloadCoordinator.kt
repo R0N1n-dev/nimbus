@@ -265,14 +265,14 @@ class DownloadCoordinator(
     }
 
     private suspend fun publishFile(task: DownloadTask, staged: File, displayName: String): String? {
-        downloadTarget?.let { target ->
-            runCatching { target.upload(staged, displayName) }
-        }
         val inferred = MediaStoreWriter.Category.fromName(displayName)
         val category = if (inferred == MediaStoreWriter.Category.OTHER && task.type == DownloadType.VIDEO) {
             MediaStoreWriter.Category.VIDEO
         } else {
             inferred
+        }
+        downloadTarget?.let { target ->
+            runCatching { target.upload(staged, displayName, category.folder) }
         }
         val result = mediaStoreWriter.publish(
             stagedFile = staged,

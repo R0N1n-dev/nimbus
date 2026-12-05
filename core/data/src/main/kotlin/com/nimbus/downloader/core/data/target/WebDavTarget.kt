@@ -17,7 +17,7 @@ data class WebDavConfig(
 )
 
 interface DownloadTarget {
-    suspend fun upload(file: File, remoteName: String): Result<Unit>
+    suspend fun upload(file: File, remoteName: String, categoryFolder: String? = null): Result<Unit>
     suspend fun test(): Result<Unit>
 }
 
@@ -26,22 +26,36 @@ class WebDavTarget constructor(
     private val configProvider: suspend () -> WebDavConfig?,
 ) : DownloadTarget {
 
-    override suspend fun upload(file: File, remoteName: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val config = configProvider() ?: return@withContext Result.success(Unit)
-        runCatching {
-            val basePath = ensureDirectories(config)
-            val name = URLEncoder.encode(remoteName, Charsets.UTF_8.name())
-                .replace("+", "%20")
-            val putUrl = joinPath(config.baseUrl, "$basePath/$name")
+    override suspend fun upload(file: File, remoteName: String, categoryFolder: String?): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val config = configProvider() ?: return@withContext Result.success(Unit)
+            runCatching {
+                val basePath = ensureDirectories(config, categoryFolder)
+                val stampedName = timestampedName(remoteName)
+                val name = URLEncoder.encode(stampedName, Charsets.UTF_8.name())
+                    .replace("+", "%20")
+                val putUrl = joinPath(config.baseUrl, "$basePath/$name")
             val request = buildRequest(config)
                 .url(putUrl)
                 .put(file.asRequestBody("application/octet-stream".toMediaTypeOrNull()))
                 .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("Upload rejected (HTTP ${response.code})")
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("Upload rejected (HTTP ${response.code})")
+                    }
                 }
             }
+        }
+
+    private fun timestampedName(remoteName: String): String {
+        val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+            .withZone(java.time.ZoneOffset.UTC)
+            .format(java.time.Instant.now())
+        val dot = remoteName.lastIndexOf('.')
+        return if (dot > 0) {
+            "${remoteName.substring(0, dot)}-$stamp${remoteName.substring(dot)}"
+        } else {
+            "$remoteName-$stamp"
         }
     }
 
@@ -55,9 +69,8 @@ class WebDavTarget constructor(
         }
     }
 
-    private fun ensureDirectories(config: WebDavConfig): String {
-        val dirPath = config.remoteDir.orEmpty()
-            .split('/', '\\')
+    private fun ensureDirectories(config: WebDavConfig, categoryFolder: String? = null): String {
+        val dirPath = (config.remoteDir.orEmpty().split('/', '\\') + listOfNotNull(categoryFolder?.trim()?.takeIf { it.isNotEmpty() }))
             .map { it.trim() }
             .filter { it.isNotEmpty() && it != "." && it != ".." }
         val encoded = dirPath.joinToString("/") { segment ->

@@ -125,7 +125,7 @@ class AppContainer(private val appContext: Context) {
                 baseUrl = snapshot.webdavBaseUrl!!,
                 username = snapshot.webdavUsername,
                 password = credentialRepository.read("webdav_password")?.concatToString(),
-                remoteDir = snapshot.webdavRemoteDir,
+                remoteDir = snapshot.webdavRemoteDir ?: "Nimbus",
             )
         }
     }

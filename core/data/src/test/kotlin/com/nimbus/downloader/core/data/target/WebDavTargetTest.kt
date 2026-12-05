@@ -91,16 +91,21 @@ class WebDavTargetTest {
                 )
             }
 
-            val result = target.upload(file, "clip 01.mp4")
+            val result = target.upload(file, "clip 01.mp4", "Video")
 
             assertTrue(result.isSuccess)
             val requests = server.requests()
             val methods = requests.map { requestLines(it).first().substringBefore(' ') }
-            assertEquals(listOf("MKCOL", "MKCOL", "PUT"), methods)
+            assertEquals(listOf("MKCOL", "MKCOL", "MKCOL", "PUT"), methods)
             assertTrue(requests[0].contains("/dav/Media"))
             assertTrue(requests[1].contains("/dav/Media/Nimbus"))
-            assertTrue(requests[2].contains("/dav/Media/Nimbus/clip%2001.mp4"))
-            assertEquals(payload.decodeToString(), requestBody(requests[2]))
+            assertTrue(requests[2].contains("/dav/Media/Nimbus/Video"))
+            assertTrue(
+                requestLines(requests[3]).first().matches(
+                    Regex("PUT /dav/Media/Nimbus/Video/clip%2001-\\d{8}-\\d{6}\\.mp4 HTTP/1\\.1"),
+                ),
+            )
+            assertEquals(payload.decodeToString(), requestBody(requests[3]))
         } finally {
             server.close()
         }
@@ -121,7 +126,7 @@ class WebDavTargetTest {
                 )
             }
 
-            target.upload(file, "notes.txt")
+            target.upload(file, "notes.txt", "Documents")
 
             val requests = server.requests()
             assertTrue(requests.first().contains("Authorization: Basic"))
