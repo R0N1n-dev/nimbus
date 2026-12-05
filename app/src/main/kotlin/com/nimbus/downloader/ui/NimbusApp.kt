@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Download
@@ -63,6 +64,13 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = SettingsSnapshot())
 
+    val dark = when (settings.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
+    SystemBarAppearance(dark = dark || settings.amoled)
+
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     NimbusTheme(
         mode = when (settings.themeMode) {
@@ -74,11 +82,6 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
     ) {
         if (settings.useDynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val context = LocalContext.current
-            val dark = when (settings.themeMode) {
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-                ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
-            }
             MaterialTheme(
                 colorScheme = if (dark) {
                     androidx.compose.material3.dynamicDarkColorScheme(context)
@@ -91,6 +94,21 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
         } else {
             NimbusContent(container, settings, scope, onActiveDownloadsChanged)
         }
+    }
+}
+
+@Composable
+private fun SystemBarAppearance(dark: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        var context: android.content.Context = view.context
+        while (context !is android.app.Activity && context is android.content.ContextWrapper) {
+            context = (context as android.content.ContextWrapper).baseContext
+        }
+        val window = (context as? android.app.Activity)?.window ?: return@SideEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
     }
 }
 
@@ -148,7 +166,11 @@ private fun AppScaffold(
             .fillMaxSize()
             .background(palette.background),
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.HOME,
