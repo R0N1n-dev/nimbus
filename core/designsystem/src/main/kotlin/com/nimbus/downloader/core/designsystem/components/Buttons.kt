@@ -6,9 +6,12 @@ import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +39,7 @@ fun PillButton(
     contentColor: Color? = null,
     enabled: Boolean = true,
     compact: Boolean = false,
+    expand: Boolean = false,
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
@@ -44,6 +48,7 @@ fun PillButton(
     val fg = contentColor ?: palette.background
     Row(
         modifier = modifier
+            .then(if (expand) Modifier.fillMaxWidth() else Modifier)
             .clip(RoundedCornerShape(50))
             .background(if (enabled) bg else palette.surfaceAlt)
             .clickable(
@@ -53,8 +58,10 @@ fun PillButton(
                 onClick = onClick,
             )
             .pressScale(interaction)
+            .heightIn(min = 48.dp)
             .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (expand) Arrangement.Center else Arrangement.Start,
     ) {
         icon?.let {
             Icon(
