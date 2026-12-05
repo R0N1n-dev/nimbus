@@ -9,6 +9,7 @@ import com.nimbus.downloader.core.data.engine.FfmpegMuxer
 import com.nimbus.downloader.core.data.engine.LibTorrentEngine
 import com.nimbus.downloader.core.data.engine.PluggableTorrentEngine
 import com.nimbus.downloader.core.data.engine.YtDlpVideoEngine
+import com.nimbus.downloader.core.data.ytdlp.EngineUpdateChecker
 import com.nimbus.downloader.core.data.ytdlp.FfmpegInstaller
 import com.nimbus.downloader.core.data.ytdlp.YtDlpInstaller
 import com.nimbus.downloader.core.data.rss.RssFeedStore
@@ -61,10 +62,27 @@ class AppContainer(private val appContext: Context) {
     val parseLink: ParseLinkUseCase by lazy { ParseLinkUseCase() }
 
     private val okHttp: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
-            .build()
+        val proxy = runCatching {
+            kotlinx.coroutines.runBlocking { settingsRepository.current() }
+        }.getOrNull()?.let { snapshot ->
+            if (snapshot.proxyEnabled && !snapshot.proxyHost.isNullOrBlank() &&
+                snapshot.proxyPort in 1..65535
+            ) {
+                val type = if (snapshot.proxySocks) {
+                    java.net.Proxy.Type.SOCKS
+                } else {
+                    java.net.Proxy.Type.HTTP
+                }
+                java.net.Proxy(type, java.net.InetSocketAddress(snapshot.proxyHost!!, snapshot.proxyPort))
+            } else {
+                null
+            }
+        }
+        if (proxy != null) builder.proxy(proxy)
+        builder.build()
     }
 
     private val stagedDir: File by lazy {
@@ -86,6 +104,10 @@ class AppContainer(private val appContext: Context) {
 
     val ffmpegInstaller: FfmpegInstaller by lazy {
         FfmpegInstaller(File(appContext.filesDir, "bin"), okHttp)
+    }
+
+    val engineUpdateChecker: EngineUpdateChecker by lazy {
+        EngineUpdateChecker(okHttp, ytDlpInstaller, ffmpegInstaller)
     }
 
     val videoEngine: VideoExtractionEngine by lazy {

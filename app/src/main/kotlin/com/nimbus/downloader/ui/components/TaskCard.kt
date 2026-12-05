@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -60,6 +62,8 @@ fun TaskCard(
     modifier: Modifier = Modifier,
     segments: List<Float>? = null,
     dragHandleModifier: Modifier? = null,
+    selected: Boolean? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
@@ -77,7 +81,22 @@ fun TaskCard(
     }
     val thumbnailUrl = task.videoDetails?.thumbnailUrl
 
-    SoftCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
+    SoftCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        onLongClick = onLongClick,
+        background = if (selected == true) accent.copy(alpha = 0.14f) else null,
+    ) {
+        if (selected != null) {
+            Icon(
+                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (selected) accent else palette.inkFaint,
+                modifier = Modifier
+                    .padding(start = 16.dp)
+                    .size(22.dp),
+            )
+        }
         if (thumbnailUrl != null) {
             AsyncImage(
                 model = thumbnailUrl,

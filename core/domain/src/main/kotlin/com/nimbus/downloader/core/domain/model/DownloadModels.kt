@@ -30,6 +30,7 @@ data class DownloadTask(
     val type: DownloadType,
     val status: TaskStatus,
     val priority: Int = 0,
+    val tags: List<String> = emptyList(),
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val speedBps: Long = 0L,

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add_link" android:enabled="true"
+        android:icon="@drawable/ic_stat_download"
+        android:shortcutShortLabel="@string/shortcut_add_link"
+        android:shortcutLongLabel="@string/shortcut_add_link_long">
+        <intent android:action="com.nimbus.downloader.action.ADD_LINK"
+            android:targetPackage="com.nimbus.downloader"
+            android:targetClass="com.nimbus.downloader.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="open_queue" android:enabled="true"
+        android:icon="@drawable/ic_stat_download"
+        android:shortcutShortLabel="@string/shortcut_queue"
+        android:shortcutLongLabel="@string/shortcut_queue_long">
+        <intent android:action="com.nimbus.downloader.action.OPEN_QUEUE"
+            android:targetPackage="com.nimbus.downloader"
+            android:targetClass="com.nimbus.downloader.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="open_library" android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_library"
+        android:shortcutLongLabel="@string/shortcut_library_long">
+        <intent android:action="com.nimbus.downloader.action.OPEN_LIBRARY"
+            android:targetPackage="com.nimbus.downloader"
+            android:targetClass="com.nimbus.downloader.MainActivity" />
+    </shortcut>
+</shortcuts>

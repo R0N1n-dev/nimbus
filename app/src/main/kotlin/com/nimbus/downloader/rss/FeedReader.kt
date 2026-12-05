@@ -44,8 +44,18 @@ class FeedReader(
             }
             feedsScanned += 1
             parsed.title?.let { title -> store.rename(feed.url, title) }
+            val titleFilter = feed.titleRegex?.takeIf { it.isNotBlank() }
+                ?.let { pattern -> runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull() }
+            val maxEpisodes = feed.maxEpisodes
+            val cutoff = feed.newerThanDays?.takeIf { it > 0 }
+                ?.let { days -> System.currentTimeMillis() - days * 86_400_000L }
+            var queuedForFeed = 0
             parsed.items.forEach { item ->
+                val publishedAt = item.publishedAt
+                if (maxEpisodes != null && queuedForFeed >= maxEpisodes) return@forEach
                 if (item.url in knownUrls) return@forEach
+                if (titleFilter != null && item.title?.contains(titleFilter) != true) return@forEach
+                if (cutoff != null && (publishedAt == null || publishedAt < cutoff)) return@forEach
                 val id = runCatching {
                     repository.add(
                         NewDownload(
@@ -60,6 +70,7 @@ class FeedReader(
                 if (id != null) {
                     knownUrls += item.url
                     queued += 1
+                    queuedForFeed += 1
                 }
             }
         }

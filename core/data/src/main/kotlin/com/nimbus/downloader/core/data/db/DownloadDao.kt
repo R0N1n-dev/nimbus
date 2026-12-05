@@ -20,6 +20,7 @@ class DownloadDao(private val db: NimbusDb) {
             type = c.getString(c.getColumnIndexOrThrow("type")),
             status = c.getString(c.getColumnIndexOrThrow("status")),
             priority = c.getInt(c.getColumnIndexOrThrow("priority")),
+            tags = c.getString(c.getColumnIndexOrThrow("tags")).orEmpty(),
             totalBytes = c.getLong(c.getColumnIndexOrThrow("totalBytes")),
             downloadedBytes = c.getLong(c.getColumnIndexOrThrow("downloadedBytes")),
             speedBps = c.getLong(c.getColumnIndexOrThrow("speedBps")),
@@ -64,6 +65,7 @@ class DownloadDao(private val db: NimbusDb) {
         put("type", type)
         put("status", status)
         put("priority", priority)
+        put("tags", tags)
         put("totalBytes", totalBytes)
         put("downloadedBytes", downloadedBytes)
         put("speedBps", speedBps)
@@ -211,6 +213,14 @@ class DownloadDao(private val db: NimbusDb) {
         db.writableDatabase.execSQL(
             "UPDATE downloads SET priority = ? WHERE id = ?",
             arrayOf<Any>(priority, id),
+        )
+        db.notifyChanged()
+    }
+
+    suspend fun updateTags(id: Long, tags: String) = withContext(Dispatchers.IO) {
+        db.writableDatabase.execSQL(
+            "UPDATE downloads SET tags = ? WHERE id = ?",
+            arrayOf<Any>(tags, id),
         )
         db.notifyChanged()
     }

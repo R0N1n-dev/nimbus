@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,6 +34,13 @@ sealed interface LanShareState {
     data class Running(val indexUrl: String, val urls: List<String>) : LanShareState
     data class Failed(val message: String) : LanShareState
 }
+
+data class StorageStats(
+    val totalBytes: Long = 0L,
+    val completedCount: Int = 0,
+    val perTypeBytes: Map<DownloadType, Long> = emptyMap(),
+    val biggest: List<DownloadTask> = emptyList(),
+)
 
 @OptIn(FlowPreview::class)
 class LibraryViewModel(private val container: AppContainer) : ViewModel() {
@@ -70,6 +78,25 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCategory(value: LibraryCategory) {
         category.value = value
+    }
+
+    val storage: StateFlow<StorageStats> = container.downloadRepository.observeAll()
+        .map { all ->
+            val completed = all.filter { it.status == TaskStatus.COMPLETED }
+            val bytesOf = { task: DownloadTask ->
+                if (task.totalBytes > 0) task.totalBytes else task.downloadedBytes
+            }
+            StorageStats(
+                totalBytes = completed.sumOf(bytesOf),
+                completedCount = completed.size,
+                perTypeBytes = completed.groupBy { it.type }
+                    .mapValues { (_, tasks) -> tasks.sumOf(bytesOf) },
+                biggest = completed.sortedByDescending(bytesOf).take(3),
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), StorageStats())
+
+    fun cleanCompleted() = viewModelScope.launch {
+        container.downloadRepository.clearCompleted()
     }
 
     fun startSharing() = viewModelScope.launch {

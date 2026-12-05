@@ -23,15 +23,15 @@ class YtDlpInstaller(
         return packaged.takeIf { it.isFile && it.canExecute() }
     }
 
-    suspend fun install(): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun install(tag: String = YtDlpRelease.TAG): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val abis = Build.SUPPORTED_ABIS?.toList() ?: emptyList()
-            val asset = YtDlpRelease.assetFor(abis)
-            val expected = downloadText(YtDlpRelease.checksumsUrl())
+            val asset = YtDlpRelease.assetFor(abis, tag)
+            val expected = downloadText(YtDlpRelease.checksumsUrl(tag))
                 .let { YtDlpRelease.expectedChecksum(it, asset) }
                 ?: error("No published checksum for $asset — refusing to install")
             val temp = File.createTempFile("yt-dlp-", ".download", context.cacheDir)
-            downloadToFile(YtDlpRelease.assetUrl(asset), temp)
+            downloadToFile(YtDlpRelease.assetUrl(asset, tag), temp)
             val actual = temp.inputStream().use { input ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(64 * 1024)
@@ -56,9 +56,17 @@ class YtDlpInstaller(
                 temp.renameTo(binary)
             }
             binary.setExecutable(true, false)
+            installedTagFile().writeText(tag)
             binary
         }
     }
+
+    fun installedTag(): String? {
+        val file = installedTagFile()
+        return file.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun installedTagFile(): File = File(File(context.filesDir, "bin"), "yt-dlp.version")
 
     private fun targetFile(): File = File(File(context.filesDir, "bin"), "yt-dlp")
 

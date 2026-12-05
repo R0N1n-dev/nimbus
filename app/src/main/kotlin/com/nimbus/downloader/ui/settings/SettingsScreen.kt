@@ -201,7 +201,32 @@ fun SettingsScreen() {
                             compact = true,
                         )
                     }
+                    val pendingUpdate by viewModel.pendingYtDlpUpdate.collectAsStateWithLifecycle()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (pendingUpdate == null) {
+                            GhostButton(
+                                label = if (installingEngine) "Updating…" else "Check for updates",
+                                enabled = !installingEngine,
+                                onClick = viewModel::checkEngineUpdates,
+                            )
+                        } else {
+                            PillButton(
+                                label = "Update to $pendingUpdate",
+                                onClick = viewModel::updateYtDlp,
+                                enabled = !installingEngine,
+                                compact = true,
+                            )
+                        }
+                    }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "NETWORK")
+                ProxySection(
+                    snapshot = snapshot,
+                    onSave = viewModel::setProxy,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -651,6 +676,93 @@ private fun LabeledField(
                 onValueChange = onDraft,
                 singleLine = true,
                 visualTransformation = if (hidden) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                textStyle = type.mono.copy(color = palette.ink),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = hint,
+                                style = type.mono,
+                                color = palette.inkMuted.copy(alpha = 0.5f),
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProxySection(
+    snapshot: SettingsSnapshot,
+    onSave: (Boolean, String?, Int, Boolean) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    var enabled by remember(snapshot.proxyEnabled) { mutableStateOf(snapshot.proxyEnabled) }
+    var hostDraft by remember(snapshot.proxyHost) { mutableStateOf(snapshot.proxyHost.orEmpty()) }
+    var portDraft by remember(snapshot.proxyPort) { mutableStateOf(if (snapshot.proxyPort > 0) snapshot.proxyPort.toString() else "") }
+    var socks by remember(snapshot.proxySocks) { mutableStateOf(snapshot.proxySocks) }
+
+    ColumnCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToggleRow(
+                title = "Route downloads through a proxy",
+                description = "Applies to file, HLS, DASH, and yt-dlp traffic",
+                checked = enabled,
+                onChange = { enabled = it },
+            )
+            if (enabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftChip(label = "HTTP", selected = !socks, onClick = { socks = false })
+                    SoftChip(label = "SOCKS5", selected = socks, onClick = { socks = true })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(2f)) { LabeledFieldInline(label = "Host", value = hostDraft, hint = "proxy.example.com", onDraft = { hostDraft = it }) }
+                    Box(Modifier.weight(1f)) { LabeledFieldInline(label = "Port", value = portDraft, hint = "8080", onDraft = { portDraft = it.filter(Char::isDigit).take(5) }) }
+                }
+                PillButton(
+                    label = "Save",
+                    onClick = {
+                        onSave(
+                            enabled,
+                            hostDraft.ifBlank { null },
+                            portDraft.toIntOrNull() ?: 0,
+                            socks,
+                        )
+                    },
+                )
+                Text(
+                    text = "Restart Nimbus after saving so every engine picks it up.",
+                    style = type.bodySmall,
+                    color = palette.inkFaint,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledFieldInline(
+    label: String,
+    value: String,
+    hint: String,
+    onDraft: (String) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = type.titleSmall, color = palette.ink)
+        ColumnCard(Modifier.fillMaxWidth(), outlined = true) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onDraft,
+                singleLine = true,
                 textStyle = type.mono.copy(color = palette.ink),
                 modifier = Modifier
                     .fillMaxWidth()

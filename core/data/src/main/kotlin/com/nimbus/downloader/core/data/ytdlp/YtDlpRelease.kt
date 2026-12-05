@@ -4,18 +4,18 @@ object YtDlpRelease {
     const val TAG = "2026.11.23"
     const val CHECKSUMS_FILE = "SHA2-256SUMS"
 
-    fun assetFor(abis: List<String>): String = when {
+    fun assetFor(abis: List<String>, tag: String = TAG): String = when {
         abis.any { it.startsWith("arm64") } -> "yt-dlp_linux_aarch64"
         abis.any { it.startsWith("armeabi") || it.startsWith("armv7") } -> "yt-dlp_linux_armv7l.zip"
         abis.any { it.startsWith("x86_64") } -> "yt-dlp_linux"
         else -> "yt-dlp_linux_aarch64"
     }
 
-    fun assetUrl(asset: String): String =
-        "https://github.com/yt-dlp/yt-dlp/releases/download/$TAG/$asset"
+    fun assetUrl(asset: String, tag: String = TAG): String =
+        "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$asset"
 
-    fun checksumsUrl(): String =
-        "https://github.com/yt-dlp/yt-dlp/releases/download/$TAG/$CHECKSUMS_FILE"
+    fun checksumsUrl(tag: String = TAG): String =
+        "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$CHECKSUMS_FILE"
 
     fun expectedChecksum(checksums: String, asset: String): String? =
         checksums.lineSequence()

@@ -55,6 +55,10 @@ class SettingsDataStore constructor(
         val webdavBaseUrl = stringPreferencesKey("webdav_base_url")
         val webdavUsername = stringPreferencesKey("webdav_username")
         val webdavRemoteDir = stringPreferencesKey("webdav_remote_dir")
+        val proxyEnabled = booleanPreferencesKey("proxy_enabled")
+        val proxyHost = stringPreferencesKey("proxy_host")
+        val proxyPort = intPreferencesKey("proxy_port")
+        val proxySocks = booleanPreferencesKey("proxy_socks")
     }
 
     private val defaults = SettingsSnapshot()
@@ -94,6 +98,10 @@ class SettingsDataStore constructor(
             webdavBaseUrl = prefs[Keys.webdavBaseUrl]?.takeIf { it.isNotBlank() },
             webdavUsername = prefs[Keys.webdavUsername]?.takeIf { it.isNotBlank() },
             webdavRemoteDir = prefs[Keys.webdavRemoteDir]?.takeIf { it.isNotBlank() },
+            proxyEnabled = prefs[Keys.proxyEnabled] ?: defaults.proxyEnabled,
+            proxyHost = prefs[Keys.proxyHost]?.takeIf { it.isNotBlank() },
+            proxyPort = prefs[Keys.proxyPort] ?: defaults.proxyPort,
+            proxySocks = prefs[Keys.proxySocks] ?: defaults.proxySocks,
         )
     }
 
@@ -163,6 +171,13 @@ class SettingsDataStore constructor(
         if (baseUrl.isNullOrBlank()) it.remove(Keys.webdavBaseUrl) else it[Keys.webdavBaseUrl] = baseUrl.trim()
         if (username.isNullOrBlank()) it.remove(Keys.webdavUsername) else it[Keys.webdavUsername] = username.trim()
         if (remoteDir.isNullOrBlank()) it.remove(Keys.webdavRemoteDir) else it[Keys.webdavRemoteDir] = remoteDir.trim()
+    }
+
+    override suspend fun setProxy(enabled: Boolean, host: String?, port: Int, socks: Boolean) = edit {
+        it[Keys.proxyEnabled] = enabled
+        if (host.isNullOrBlank()) it.remove(Keys.proxyHost) else it[Keys.proxyHost] = host.trim()
+        it[Keys.proxyPort] = port.coerceIn(0, 65535)
+        it[Keys.proxySocks] = socks
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

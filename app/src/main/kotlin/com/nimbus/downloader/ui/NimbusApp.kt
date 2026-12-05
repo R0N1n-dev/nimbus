@@ -143,6 +143,19 @@ private fun AppScaffold(
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: Routes.HOME
 
+    LaunchedEffect(Unit) {
+        ShortcutBus.route.collect { route ->
+            if (route != null) {
+                navController.navigate(route) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME) { saveState = true }
+                    restoreState = true
+                }
+                ShortcutBus.consume()
+            }
+        }
+    }
+
     val workStatuses = setOf(TaskStatus.QUEUED, TaskStatus.DOWNLOADING, TaskStatus.FETCHING_METADATA)
     val hasWork by remember(workStatuses) {
         container.downloadRepository

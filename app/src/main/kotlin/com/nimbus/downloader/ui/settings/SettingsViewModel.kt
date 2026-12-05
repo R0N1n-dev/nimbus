@@ -47,6 +47,9 @@ class SettingsViewModel(
     private val _webdavPasswordStored = MutableStateFlow(false)
     val webdavPasswordStored: StateFlow<Boolean> = _webdavPasswordStored.asStateFlow()
 
+    private val _pendingYtDlpUpdate = MutableStateFlow<String?>(null)
+    val pendingYtDlpUpdate: StateFlow<String?> = _pendingYtDlpUpdate.asStateFlow()
+
     init {
         viewModelScope.launch {
             _webdavPasswordStored.value = container.credentialRepository.read("webdav_password") != null
@@ -74,6 +77,29 @@ class SettingsViewModel(
         result.fold(
             onSuccess = { binary -> _messages.tryEmit("yt-dlp ready \u2014 ${binary.name} installed") },
             onFailure = { _messages.tryEmit("yt-dlp install failed: ${it.message}") },
+        )
+    }
+
+    fun checkEngineUpdates() = viewModelScope.launch {
+        _messages.tryEmit("Checking yt-dlp against upstream...")
+        val status = withContext(Dispatchers.IO) { container.engineUpdateChecker.checkYtDlp() }
+        _messages.tryEmit(status.note)
+        _pendingYtDlpUpdate.value = status.latestTag?.takeIf { status.updateAvailable }
+    }
+
+    fun updateYtDlp() = viewModelScope.launch {
+        val tag = _pendingYtDlpUpdate.value ?: return@launch
+        if (_installingEngine.value) return@launch
+        _installingEngine.value = true
+        _messages.tryEmit("Updating yt-dlp to $tag (about 40 MB)...")
+        val result = withContext(Dispatchers.IO) { container.ytDlpInstaller.install(tag) }
+        _installingEngine.value = false
+        result.fold(
+            onSuccess = {
+                _pendingYtDlpUpdate.value = null
+                _messages.tryEmit("yt-dlp updated to $tag")
+            },
+            onFailure = { _messages.tryEmit("yt-dlp update failed: ${it.message}") },
         )
     }
 
@@ -125,6 +151,11 @@ class SettingsViewModel(
 
     fun setVideoSubtitleLang(lang: String?) = viewModelScope.launch {
         repository.setVideoSubtitleLang(lang)
+    }
+
+    fun setProxy(enabled: Boolean, host: String?, port: Int, socks: Boolean) = viewModelScope.launch {
+        repository.setProxy(enabled, host, port, socks)
+        _messages.tryEmit("Proxy saved \u2014 takes effect after Nimbus restarts")
     }
 
     fun saveWebDav(

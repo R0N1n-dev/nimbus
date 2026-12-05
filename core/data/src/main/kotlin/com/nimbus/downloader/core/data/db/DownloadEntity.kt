@@ -8,6 +8,7 @@ data class DownloadEntity(
     val type: String,
     val status: String,
     val priority: Int,
+    val tags: String,
     val totalBytes: Long,
     val downloadedBytes: Long,
     val speedBps: Long,

@@ -73,13 +73,31 @@ impact/effort. Shipped items marked.
 - yt-dlp self-install — downloads the official binary per ABI, checksum-
   verified, with release metadata surfaced in Settings
 
+## Shipped from Tier 1 + Tier 2
+- Queue priorities + drag reorder (DB v3), coordinator pops highest priority first
+- Duplicate detection — URL normalization check on add with an "Open" jump
+- Saved format presets — max video height + subtitle language, manual pick wins
+- Playlist & channel picker — flat resolve, checkbox batch-queue
+- WebDAV download targets — MKCOL parent walk + PUT upload, keystore-stored
+  password, timestamped remote names in per-category folders under Nimbus/
+- Storage dashboard — per-type bytes, biggest files, two-tap clean completed
+- Multi-select queue actions — long-press selection with pause/resume/remove
+- Per-feed rules — title regex, max episodes per scan, newer-than cutoff
+- Tags with pastel colors — tag editor in the detail sheet, tag filter chips
+  in Queue (DB v4, non-destructive migration)
+- Engine updaters — yt-dlp update check against GitHub releases with one-tap
+  install + version marker; ffmpeg is a rolling build (reinstall only)
+- SOCKS5/HTTP proxy setting — applied to HTTP/HLS/DASH/yt-dlp traffic, active
+  after restart (torrent engine not routed through it)
+- Launcher shortcuts — long-press app icon: Add link, Queue, Library
+
 ## Big swings (high effort, differentiators)
 13. **Bridge protocol** — optional desktop companion for remote queueing.
 14. **Multi-part video merging** — HLS/DASH segment downloads with ffmpeg concat.
 
 ## Feature candidates (tiered brainstorm)
 
-### Tier 1 — build next (high impact, fits local-first)
+### Tier 1 — build next (high impact, fits local-first) — shipped
 1. **Playlist & channel picker** — yt-dlp `--flat-playlist` resolve, pick
    entries with checkboxes, batch-queue the selection. Biggest gap for the
    video-first audience.
@@ -93,7 +111,7 @@ impact/effort. Shipped items marked.
 5. **Duplicate detection** — URL + content-hash check on add with an
    "already in Library" prompt and a jump link.
 
-### Tier 2 — strong additions (medium impact, low–medium effort)
+### Tier 2 — strong additions (medium impact, low–medium effort) — shipped
 6. **Storage dashboard** — space used per type/site, biggest files, quick
    "clean completed" actions. Plain stats, no charts.
 7. **Multi-select queue actions** — select many → pause/resume/remove/export.
@@ -106,7 +124,7 @@ impact/effort. Shipped items marked.
     user proxy; privacy win, one settings field per engine.
 12. **Launcher shortcuts** — long-press app icon: Add link, Queue, Library.
 
-### Tier 3 — polish and power users (lower impact, niche)
+### Tier 3 — polish and power users (lower impact, niche) — next up
 13. **Folder rules** — auto-file completions into subfolders by type, site,
     or date pattern.
 14. **Battery-aware throttling** — drop connection counts under 15% battery
@@ -121,5 +139,4 @@ impact/effort. Shipped items marked.
 - Notification listening (share-target already covers link capture)
 
 ## UX polish backlog
-- Drag-to-reorder queue with pinned priority (needs a priority column in DB)
 - Per-task ETA with confidence band (speed stddev; plain ETA shipped)

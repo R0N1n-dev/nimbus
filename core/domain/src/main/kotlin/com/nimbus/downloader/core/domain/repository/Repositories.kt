@@ -32,6 +32,7 @@ interface DownloadRepository {
     suspend fun pause(id: Long)
     suspend fun resume(id: Long)
     suspend fun remove(id: Long)
+    suspend fun setTags(id: Long, tags: List<String>)
     suspend fun pauseAll()
     suspend fun resumeAll()
     suspend fun clearCompleted()
@@ -69,6 +70,10 @@ data class SettingsSnapshot(
     val webdavBaseUrl: String? = null,
     val webdavUsername: String? = null,
     val webdavRemoteDir: String? = null,
+    val proxyEnabled: Boolean = false,
+    val proxyHost: String? = null,
+    val proxyPort: Int = 0,
+    val proxySocks: Boolean = false,
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -100,6 +105,7 @@ interface SettingsRepository {
     suspend fun setVideoMaxHeight(height: Int?)
     suspend fun setVideoSubtitleLang(lang: String?)
     suspend fun setWebDavTarget(enabled: Boolean, baseUrl: String?, username: String?, remoteDir: String?)
+    suspend fun setProxy(enabled: Boolean, host: String?, port: Int, socks: Boolean)
 }
 
 interface CredentialRepository {

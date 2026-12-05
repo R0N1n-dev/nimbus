@@ -20,7 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,11 +41,13 @@ import com.nimbus.downloader.core.designsystem.components.SoftChip
 import com.nimbus.downloader.core.designsystem.format.Format
 import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
 import com.nimbus.downloader.core.domain.model.DownloadTask
+import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.di.appContainer
 import com.nimbus.downloader.ui.components.QrCode
 import com.nimbus.downloader.ui.components.accentFor
 import com.nimbus.downloader.ui.components.containerFor
 import com.nimbus.downloader.ui.components.typeIcon
+import com.nimbus.downloader.ui.components.typeLabel
 import java.io.File
 
 @Composable
@@ -54,6 +58,7 @@ fun LibraryScreen() {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val category by viewModel.category.collectAsStateWithLifecycle()
     val lanShare by viewModel.lanShare.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
@@ -85,6 +90,7 @@ fun LibraryScreen() {
                 onStart = viewModel::startSharing,
                 onStop = viewModel::stopSharing,
             )
+            StorageCard(stats = storage, onClean = viewModel::cleanCompleted)
         }
 
         if (results.isEmpty()) {
@@ -241,6 +247,84 @@ private fun openSavedFile(context: android.content.Context, task: DownloadTask) 
                     .setDataAndType(uri, task.mimeType ?: "*/*")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
             )
+        }
+    }
+}
+
+@Composable
+private fun StorageCard(stats: StorageStats, onClean: () -> Unit) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    var confirmClean by remember { mutableStateOf(false) }
+
+    SoftCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Storage",
+                        style = type.title,
+                        color = palette.ink,
+                    )
+                    Text(
+                        text = "${Format.bytes(stats.totalBytes)} across ${stats.completedCount} finished downloads",
+                        style = type.bodySmall,
+                        color = palette.inkMuted,
+                    )
+                }
+                GhostButton(
+                    label = if (confirmClean) "Confirm" else "Clean up",
+                    enabled = stats.completedCount > 0,
+                    onClick = {
+                        if (confirmClean) {
+                            onClean()
+                            confirmClean = false
+                        } else {
+                            confirmClean = true
+                        }
+                    },
+                )
+            }
+            val typeOrder = listOf(
+                DownloadType.VIDEO,
+                DownloadType.FILE,
+                DownloadType.TORRENT,
+            )
+            typeOrder.forEach { downloadType ->
+                val bytes = stats.perTypeBytes[downloadType]
+                if (bytes != null && bytes > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = typeIcon(downloadType),
+                            contentDescription = null,
+                            tint = accentFor(downloadType),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = typeLabel(downloadType),
+                            style = type.bodySmall,
+                            color = palette.inkMuted,
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .weight(1f),
+                        )
+                        Text(
+                            text = Format.bytes(bytes),
+                            style = type.titleSmall,
+                            color = palette.ink,
+                        )
+                    }
+                }
+            }
+            if (stats.biggest.isNotEmpty()) {
+                Text(
+                    text = "Biggest: " + stats.biggest.joinToString(", ") { it.title.ifEmpty { it.fileName.orEmpty() } },
+                    style = type.bodySmall,
+                    color = palette.inkFaint,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

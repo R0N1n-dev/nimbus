@@ -43,6 +43,7 @@ class DownloadRepositoryImpl constructor(
             type = download.type.name,
             status = TaskStatus.QUEUED.name,
             priority = 0,
+            tags = "",
             totalBytes = 0,
             downloadedBytes = 0,
             speedBps = 0,
@@ -98,6 +99,10 @@ class DownloadRepositoryImpl constructor(
     override suspend fun resume(id: Long) = dao.resume(id)
 
     override suspend fun remove(id: Long) = dao.delete(id)
+
+    override suspend fun setTags(id: Long, tags: List<String>) {
+        dao.updateTags(id, tags.joinToString(","))
+    }
 
     override suspend fun pauseAll() = dao.pauseAll()
 

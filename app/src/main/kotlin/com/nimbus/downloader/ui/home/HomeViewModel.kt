@@ -197,6 +197,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _feeds.value = container.rssFeedStore.feeds()
     }
 
+    fun setFeedRules(url: String, titleRegex: String?, maxEpisodes: Int?, newerThanDays: Int?) {
+        container.rssFeedStore.setRules(url, titleRegex, maxEpisodes, newerThanDays)
+        _feeds.value = container.rssFeedStore.feeds()
+        _messages.tryEmit("Feed rules saved")
+    }
+
     fun scanFeeds() {
         if (_scanningFeeds.value) return
         _scanningFeeds.value = true

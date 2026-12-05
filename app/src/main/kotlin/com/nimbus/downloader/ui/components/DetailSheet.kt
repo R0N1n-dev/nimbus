@@ -9,14 +9,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.nimbus.downloader.core.designsystem.components.ColumnCard
 import com.nimbus.downloader.core.designsystem.components.GhostButton
 import com.nimbus.downloader.core.designsystem.components.IconTile
+import com.nimbus.downloader.core.designsystem.components.PillButton
+import com.nimbus.downloader.core.designsystem.components.SoftChip
 import kotlinx.coroutines.launch
 import com.nimbus.downloader.core.designsystem.components.StatBadge
 import com.nimbus.downloader.core.designsystem.format.Format
@@ -24,6 +32,8 @@ import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
 import com.nimbus.downloader.di.appContainer
 import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.TaskStatus
+import com.nimbus.downloader.ui.components.tagAccent
+import com.nimbus.downloader.ui.components.tagContainer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,6 +106,7 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
             )
         }
         task.destinationPath?.let { DetailRow("Saved to", it) }
+        TagsEditor(task = task)
         DetailRow(
             "Added",
             remember(task.createdAt) {
@@ -257,3 +268,78 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
+
+@Composable
+private fun TagsEditor(task: DownloadTask) {
+    val container = LocalContext.current.appContainer
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    var draft by remember(task.id) { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.Text(
+            text = "Tags",
+            style = type.label,
+            color = palette.inkFaint,
+        )
+        if (task.tags.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                task.tags.forEach { tag ->
+                    SoftChip(
+                        label = tag,
+                        selected = true,
+                        container = tagContainer(tag),
+                        contentColor = tagAccent(tag),
+                        onClick = {
+                            scope.launch {
+                                container.downloadRepository.setTags(task.id, task.tags - tag)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ColumnCard(Modifier.weight(1f), outlined = true) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it.replace(',', ' ').take(24) },
+                    singleLine = true,
+                    textStyle = type.bodySmall.copy(color = palette.ink),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    decorationBox = { inner ->
+                        androidx.compose.foundation.layout.Box {
+                            if (draft.isEmpty()) {
+                                androidx.compose.material3.Text(
+                                    text = "New tag",
+                                    style = type.bodySmall,
+                                    color = palette.inkFaint,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+            }
+            PillButton(
+                label = "Tag",
+                compact = true,
+                enabled = draft.isNotBlank() && draft.trim() !in task.tags,
+                onClick = {
+                    scope.launch {
+                        container.downloadRepository.setTags(task.id, task.tags + draft.trim())
+                    }
+                    draft = ""
+                },
+            )
+        }
+    }
+}

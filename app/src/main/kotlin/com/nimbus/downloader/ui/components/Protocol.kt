@@ -53,3 +53,31 @@ fun statusLabel(status: TaskStatus): String = when (status) {
     TaskStatus.COMPLETED -> "Completed"
     TaskStatus.FAILED -> "Failed"
 }
+
+@Composable
+fun tagAccent(tag: String): Color {
+    val palette = NimbusThemeValues.palette
+    val deeps = listOf(
+        palette.mintDeep,
+        palette.lavenderDeep,
+        palette.peachDeep,
+        palette.roseDeep,
+        palette.skyDeep,
+        palette.butterDeep,
+    )
+    return deeps[tag.lowercase().hashCode().let { if (it < 0) -it else it } % deeps.size]
+}
+
+@Composable
+fun tagContainer(tag: String): Color {
+    val palette = NimbusThemeValues.palette
+    val containers = listOf(
+        palette.mintContainer,
+        palette.lavenderContainer,
+        palette.peachContainer,
+        palette.roseContainer,
+        palette.skyContainer,
+        palette.butterContainer,
+    )
+    return containers[tag.lowercase().hashCode().let { if (it < 0) -it else it } % containers.size]
+}

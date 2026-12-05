@@ -13,4 +13,10 @@
     <string name="tile_label">Nimbus queue</string>
     <string name="tile_active">%1$d in queue</string>
     <string name="tile_paused">Queue paused</string>
+    <string name="shortcut_add_link">Add link</string>
+    <string name="shortcut_add_link_long">Add a download link</string>
+    <string name="shortcut_queue">Queue</string>
+    <string name="shortcut_queue_long">Open the queue</string>
+    <string name="shortcut_library">Library</string>
+    <string name="shortcut_library_long">Open your library</string>
 </resources>

@@ -314,6 +314,18 @@ private fun FeedsCard(viewModel: HomeViewModel) {
     val feeds by viewModel.feeds.collectAsStateWithLifecycle()
     val scanning by viewModel.scanningFeeds.collectAsStateWithLifecycle()
     var feedDraft by rememberSaveable { mutableStateOf("") }
+    var rulesForFeed by remember { mutableStateOf<com.nimbus.downloader.core.data.rss.RssFeedStore.RssFeed?>(null) }
+
+    rulesForFeed?.let { feed ->
+        FeedRulesDialog(
+            feed = feed,
+            onDismiss = { rulesForFeed = null },
+            onSave = { regex, max, newerDays ->
+                viewModel.setFeedRules(feed.url, regex, max, newerDays)
+                rulesForFeed = null
+            },
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(
@@ -358,6 +370,11 @@ private fun FeedsCard(viewModel: HomeViewModel) {
                             text = "Auto",
                             style = type.label,
                             color = palette.inkMuted,
+                        )
+                        RoundIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Feed rules",
+                            onClick = { rulesForFeed = feed },
                         )
                         Switch(
                             checked = feed.autoQueue,
@@ -431,4 +448,111 @@ private fun ProtocolBadge(parsed: ParsedLink?) {
         else -> com.nimbus.downloader.core.domain.model.DownloadType.FILE
     }
     StatBadge(text = label, container = com.nimbus.downloader.ui.components.containerFor(type), content = accentFor(type))
+}
+
+@Composable
+private fun FeedRulesDialog(
+    feed: com.nimbus.downloader.core.data.rss.RssFeedStore.RssFeed,
+    onDismiss: () -> Unit,
+    onSave: (String?, Int?, Int?) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    var regexDraft by remember(feed.url) { mutableStateOf(feed.titleRegex.orEmpty()) }
+    var maxDraft by remember(feed.url) { mutableStateOf(feed.maxEpisodes?.toString().orEmpty()) }
+    var daysDraft by remember(feed.url) { mutableStateOf(feed.newerThanDays?.toString().orEmpty()) }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = {
+            Text(
+                text = "Feed rules",
+                style = type.title,
+                color = palette.ink,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = feed.title ?: feed.url,
+                    style = type.bodySmall,
+                    color = palette.inkMuted,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                RulesField(
+                    label = "Title contains (regex)",
+                    value = regexDraft,
+                    hint = "e.g. 1080p|4K",
+                    onDraft = { regexDraft = it },
+                )
+                RulesField(
+                    label = "Max episodes per scan",
+                    value = maxDraft,
+                    hint = "e.g. 3",
+                    onDraft = { maxDraft = it.filter(Char::isDigit).take(2) },
+                )
+                RulesField(
+                    label = "Only newer than (days)",
+                    value = daysDraft,
+                    hint = "e.g. 7",
+                    onDraft = { daysDraft = it.filter(Char::isDigit).take(3) },
+                )
+            }
+        },
+        confirmButton = {
+            PillButton(
+                label = "Save",
+                compact = true,
+                onClick = {
+                    onSave(
+                        regexDraft.trim().ifBlank { null },
+                        maxDraft.toIntOrNull(),
+                        daysDraft.toIntOrNull(),
+                    )
+                },
+            )
+        },
+        dismissButton = {
+            GhostButton(label = "Cancel", onClick = onDismiss)
+        },
+    )
+}
+
+@Composable
+private fun RulesField(
+    label: String,
+    value: String,
+    hint: String,
+    onDraft: (String) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = type.titleSmall, color = palette.ink)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(palette.surfaceAlt),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onDraft,
+                singleLine = true,
+                textStyle = type.bodySmall.copy(color = palette.ink),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                cursorBrush = SolidColor(palette.mintDeep),
+                decorationBox = { inner ->
+                    if (value.isEmpty()) {
+                        Text(hint, style = type.bodySmall, color = palette.inkFaint)
+                    }
+                    inner()
+                },
+            )
+        }
+    }
 }

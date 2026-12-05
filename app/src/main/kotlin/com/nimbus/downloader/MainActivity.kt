@@ -12,7 +12,13 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import com.nimbus.downloader.service.DownloadService
 import com.nimbus.downloader.ui.NimbusApp
+import com.nimbus.downloader.ui.Routes
 import com.nimbus.downloader.ui.SharedLinkBus
+import com.nimbus.downloader.ui.ShortcutBus
+
+private const val ACTION_ADD_LINK = "com.nimbus.downloader.action.ADD_LINK"
+private const val ACTION_OPEN_QUEUE = "com.nimbus.downloader.action.OPEN_QUEUE"
+private const val ACTION_OPEN_LIBRARY = "com.nimbus.downloader.action.OPEN_LIBRARY"
 
 class MainActivity : FragmentActivity() {
 
@@ -39,13 +45,19 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        val shared = when (intent?.action) {
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
-            Intent.ACTION_VIEW -> intent.dataString
-            else -> null
-        } ?: return
-        val link = shared.trim()
-        if (link.isNotEmpty()) SharedLinkBus.push(link)
+        when (intent?.action) {
+            Intent.ACTION_SEND -> {
+                val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+                if (!link.isNullOrEmpty()) SharedLinkBus.push(link)
+            }
+            Intent.ACTION_VIEW -> {
+                val link = intent.dataString?.trim()
+                if (!link.isNullOrEmpty()) SharedLinkBus.push(link)
+            }
+            ACTION_ADD_LINK -> ShortcutBus.request(Routes.HOME)
+            ACTION_OPEN_QUEUE -> ShortcutBus.request(Routes.DOWNLOADS)
+            ACTION_OPEN_LIBRARY -> ShortcutBus.request(Routes.LIBRARY)
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

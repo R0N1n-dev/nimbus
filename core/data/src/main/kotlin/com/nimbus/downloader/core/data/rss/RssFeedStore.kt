@@ -9,6 +9,9 @@ class RssFeedStore(
         val url: String,
         val title: String? = null,
         val autoQueue: Boolean = false,
+        val titleRegex: String? = null,
+        val maxEpisodes: Int? = null,
+        val newerThanDays: Int? = null,
     )
 
     @Synchronized
@@ -47,6 +50,23 @@ class RssFeedStore(
         )
     }
 
+    @Synchronized
+    fun setRules(url: String, titleRegex: String?, maxEpisodes: Int?, newerThanDays: Int?) {
+        writeAll(
+            readAll().map { feed ->
+                if (feed.url == url) {
+                    feed.copy(
+                        titleRegex = titleRegex?.clean()?.takeIf { it.isNotEmpty() },
+                        maxEpisodes = maxEpisodes?.takeIf { it > 0 },
+                        newerThanDays = newerThanDays?.takeIf { it > 0 },
+                    )
+                } else {
+                    feed
+                }
+            },
+        )
+    }
+
     private fun readAll(): List<RssFeed> {
         if (!file.exists()) return emptyList()
         return file.readLines()
@@ -58,6 +78,9 @@ class RssFeedStore(
                     url = url,
                     title = parts.getOrNull(1)?.takeIf { it.isNotEmpty() },
                     autoQueue = parts.getOrNull(2) == "1",
+                    titleRegex = parts.getOrNull(3)?.takeIf { it.isNotEmpty() },
+                    maxEpisodes = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it > 0 },
+                    newerThanDays = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it > 0 },
                 )
             }
     }
@@ -70,6 +93,9 @@ class RssFeedStore(
                     feed.url,
                     feed.title.orEmpty(),
                     if (feed.autoQueue) "1" else "0",
+                    feed.titleRegex.orEmpty(),
+                    feed.maxEpisodes?.toString().orEmpty(),
+                    feed.newerThanDays?.toString().orEmpty(),
                 ).joinToString("\t")
             } + if (feeds.isEmpty()) "" else "\n",
         )

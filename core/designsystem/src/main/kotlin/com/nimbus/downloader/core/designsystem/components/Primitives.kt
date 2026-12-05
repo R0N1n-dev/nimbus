@@ -4,8 +4,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -50,12 +52,14 @@ fun Modifier.pressScale(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun SoftCard(
     modifier: Modifier = Modifier,
     background: Color? = null,
     shape: Shape = RoundedCornerShape(24.dp),
     outlined: Boolean = false,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val palette = NimbusThemeValues.palette
@@ -66,12 +70,13 @@ fun SoftCard(
         .background(bg)
         .then(if (outlined) Modifier.border(1.dp, palette.outline, shape) else Modifier)
         .pressScale(interaction)
-    if (onClick != null) {
+    if (onClick != null || onLongClick != null) {
         Row(
-            modifier = base.clickable(
+            modifier = base.combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick,
+                onClick = onClick ?: {},
+                onLongClick = onLongClick,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) { content() }
