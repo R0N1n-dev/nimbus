@@ -27,7 +27,6 @@ class SettingsDataStore constructor(
         val theme = androidx.datastore.preferences.core.stringPreferencesKey("theme")
         val dynamic = booleanPreferencesKey("dynamic_color")
         val amoled = booleanPreferencesKey("amoled")
-        val accent = longPreferencesKey("accent_seed")
         val maxConcurrent = intPreferencesKey("max_concurrent")
         val defaultConnections = intPreferencesKey("default_connections")
         val speedCap = longPreferencesKey("global_speed_cap")
@@ -59,6 +58,10 @@ class SettingsDataStore constructor(
         val proxyHost = stringPreferencesKey("proxy_host")
         val proxyPort = intPreferencesKey("proxy_port")
         val proxySocks = booleanPreferencesKey("proxy_socks")
+        val accentName = stringPreferencesKey("accent_name")
+        val folderRulesEnabled = booleanPreferencesKey("folder_rules_enabled")
+        val folderPattern = stringPreferencesKey("folder_pattern")
+        val batterySaver = booleanPreferencesKey("battery_saver")
     }
 
     private val defaults = SettingsSnapshot()
@@ -68,7 +71,7 @@ class SettingsDataStore constructor(
             themeMode = ThemeMode.valueOf(prefs[Keys.theme] ?: ThemeMode.SYSTEM.name),
             useDynamicColor = prefs[Keys.dynamic] ?: defaults.useDynamicColor,
             amoled = prefs[Keys.amoled] ?: defaults.amoled,
-            accentSeed = prefs[Keys.accent]?.toInt() ?: defaults.accentSeed,
+            accent = prefs[Keys.accentName]?.let { normalizeAccent(it) } ?: defaults.accent,
             maxConcurrent = prefs[Keys.maxConcurrent] ?: defaults.maxConcurrent,
             defaultConnections = prefs[Keys.defaultConnections] ?: defaults.defaultConnections,
             globalSpeedCapBps = prefs[Keys.speedCap],
@@ -102,6 +105,10 @@ class SettingsDataStore constructor(
             proxyHost = prefs[Keys.proxyHost]?.takeIf { it.isNotBlank() },
             proxyPort = prefs[Keys.proxyPort] ?: defaults.proxyPort,
             proxySocks = prefs[Keys.proxySocks] ?: defaults.proxySocks,
+            folderRulesEnabled = prefs[Keys.folderRulesEnabled] ?: defaults.folderRulesEnabled,
+            folderPattern = prefs[Keys.folderPattern]?.takeIf { it.isNotBlank() }
+                ?: defaults.folderPattern,
+            batterySaver = prefs[Keys.batterySaver] ?: defaults.batterySaver,
         )
     }
 
@@ -110,7 +117,8 @@ class SettingsDataStore constructor(
     override suspend fun setThemeMode(mode: ThemeMode) = edit { it[Keys.theme] = mode.name }
     override suspend fun setDynamicColor(enabled: Boolean) = edit { it[Keys.dynamic] = enabled }
     override suspend fun setAmoled(enabled: Boolean) = edit { it[Keys.amoled] = enabled }
-    override suspend fun setAccentSeed(colorArgb: Long) = edit { it[Keys.accent] = colorArgb }
+    override suspend fun setAccent(name: String) =
+        edit { it[Keys.accentName] = normalizeAccent(name) }
     override suspend fun setMaxConcurrent(max: Int) = edit { it[Keys.maxConcurrent] = max.coerceIn(1, 10) }
     override suspend fun setDefaultConnections(connections: Int) =
         edit { it[Keys.defaultConnections] = connections.coerceIn(1, 128) }
@@ -178,6 +186,25 @@ class SettingsDataStore constructor(
         if (host.isNullOrBlank()) it.remove(Keys.proxyHost) else it[Keys.proxyHost] = host.trim()
         it[Keys.proxyPort] = port.coerceIn(0, 65535)
         it[Keys.proxySocks] = socks
+    }
+
+    override suspend fun setFolderRules(enabled: Boolean, pattern: String) = edit {
+        it[Keys.folderRulesEnabled] = enabled
+        if (pattern.isBlank()) {
+            it.remove(Keys.folderPattern)
+        } else {
+            it[Keys.folderPattern] = pattern.trim().take(120)
+        }
+    }
+
+    override suspend fun setBatterySaver(enabled: Boolean) = edit {
+        it[Keys.batterySaver] = enabled
+    }
+
+    private fun normalizeAccent(name: String): String {
+        val allowed = setOf("mint", "lavender", "peach", "rose", "sky", "butter")
+        val cleaned = name.trim().lowercase()
+        return cleaned.takeIf { it in allowed } ?: "mint"
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

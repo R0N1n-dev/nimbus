@@ -42,6 +42,7 @@ import java.util.Locale
 fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
     if (task == null) return
     val container = LocalContext.current.appContainer
+    val sheetContext = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
@@ -134,6 +135,12 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
                 )
 
                 else -> {}
+            }
+            if (task.type == com.nimbus.downloader.core.domain.model.DownloadType.TORRENT) {
+                PillButton(
+                    label = "Preview",
+                    onClick = { previewTorrent(sheetContext, task) },
+                )
             }
             GhostButton(
                 label = "Remove",
@@ -340,6 +347,55 @@ private fun TagsEditor(task: DownloadTask) {
                     draft = ""
                 },
             )
+        }
+    }
+}
+
+private fun previewTorrent(
+    context: android.content.Context,
+    task: DownloadTask,
+) {
+    val container = context.appContainer
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        val source = com.nimbus.downloader.core.domain.engine.TorrentSource.Magnet(task.url)
+            .takeIf { task.url.startsWith("magnet:") }
+            ?: com.nimbus.downloader.core.domain.engine.TorrentSource.TorrentFile(task.url)
+        val file = runCatching {
+            container.torrentEngine.previewFile(source)
+        }.getOrNull()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            if (file == null) {
+                android.widget.Toast.makeText(
+                    context,
+                    "Nothing to preview yet \u2014 pieces still arriving",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                return@withContext
+            }
+            val extension = file.extension.lowercase()
+            val mime = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(extension) ?: "video/*"
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.files",
+                file,
+            )
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW)
+                        .setDataAndType(uri, mime)
+                        .addFlags(
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                android.content.Intent.FLAG_ACTIVITY_NEW_TASK,
+                        ),
+                )
+            }.onFailure {
+                android.widget.Toast.makeText(
+                    context,
+                    "No player found for this file",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
 }

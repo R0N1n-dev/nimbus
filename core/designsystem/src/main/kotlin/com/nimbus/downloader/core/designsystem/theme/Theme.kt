@@ -12,6 +12,17 @@ import androidx.compose.ui.graphics.Color
 
 enum class NimbusThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class Accent { MINT, LAVENDER, PEACH, ROSE, SKY, BUTTER }
+
+fun Palette.withAccent(accent: Accent): Palette = when (accent) {
+    Accent.MINT -> this
+    Accent.LAVENDER -> copy(mint = lavender, mintDeep = lavenderDeep, mintContainer = lavenderContainer)
+    Accent.PEACH -> copy(mint = peach, mintDeep = peachDeep, mintContainer = peachContainer)
+    Accent.ROSE -> copy(mint = rose, mintDeep = roseDeep, mintContainer = roseContainer)
+    Accent.SKY -> copy(mint = sky, mintDeep = skyDeep, mintContainer = skyContainer)
+    Accent.BUTTER -> copy(mint = butter, mintDeep = butterDeep, mintContainer = butterContainer)
+}
+
 @Immutable
 data class NimbusAppearance(
     val palette: Palette,
@@ -25,6 +36,7 @@ val LocalType = staticCompositionLocalOf { NimbusTypography }
 fun NimbusTheme(
     mode: NimbusThemeMode = NimbusThemeMode.SYSTEM,
     amoled: Boolean = false,
+    accent: Accent = Accent.MINT,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -36,7 +48,7 @@ fun NimbusTheme(
         dark && amoled -> PaperAmoled
         dark -> PaperDark
         else -> PaperLight
-    }
+    }.withAccent(accent)
     CompositionLocalProvider(
         LocalPalette provides palette,
         LocalType provides NimbusTypography,

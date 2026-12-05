@@ -59,6 +59,7 @@ fun LibraryScreen() {
     val category by viewModel.category.collectAsStateWithLifecycle()
     val lanShare by viewModel.lanShare.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val sweep by viewModel.sweep.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
@@ -91,6 +92,7 @@ fun LibraryScreen() {
                 onStop = viewModel::stopSharing,
             )
             StorageCard(stats = storage, onClean = viewModel::cleanCompleted)
+            IntegrityCard(state = sweep, onSweep = viewModel::runIntegritySweep)
         }
 
         if (results.isEmpty()) {
@@ -323,6 +325,51 @@ private fun StorageCard(stats: StorageStats, onClean: () -> Unit) {
                     color = palette.inkFaint,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntegrityCard(
+    state: SweepState,
+    onSweep: () -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    SoftCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Integrity",
+                        style = type.title,
+                        color = palette.ink,
+                    )
+                    Text(
+                        text = when {
+                            state.running ->
+                                if (state.total > 0) {
+                                    "Sweeping\u2026 ${state.checked}/${state.total}"
+                                } else {
+                                    "Starting sweep\u2026"
+                                }
+                            state.failedTitles.isEmpty() && state.checked > 0 ->
+                                "${state.checked} files verified, all checksums match"
+                            state.failedTitles.isNotEmpty() ->
+                                "${state.checked - state.failedTitles.size}/${state.checked} passed \u00b7 " +
+                                    state.failedTitles.take(2).joinToString(", ")
+                            else -> "Re-verify checksums of finished downloads"
+                        },
+                        style = type.bodySmall,
+                        color = palette.inkMuted,
+                    )
+                }
+                PillButton(
+                    label = if (state.running) "Sweeping" else "Sweep",
+                    enabled = !state.running,
+                    onClick = onSweep,
                 )
             }
         }

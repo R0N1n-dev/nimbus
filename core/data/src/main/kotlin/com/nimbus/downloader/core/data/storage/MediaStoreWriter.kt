@@ -25,14 +25,18 @@ class MediaStoreWriter constructor(
         displayName: String,
         mimeType: String?,
         category: Category = Category.fromName(displayName),
+        subPath: String? = null,
     ): Result = withContext(Dispatchers.IO) {
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val relativePath = subPath?.takeIf { it.isNotBlank() }
+                    ?.let { "Download/$it/" }
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
                     put(MediaStore.MediaColumns.MIME_TYPE, mimeType ?: category.defaultMime)
+                    relativePath?.let { put(MediaStore.MediaColumns.RELATIVE_PATH, it) }
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val uri = resolver.insert(collection, values)
@@ -52,8 +56,10 @@ class MediaStoreWriter constructor(
                 val downloads = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS,
                 )
-                downloads.mkdirs()
-                val target = uniqueFile(downloads, displayName)
+                val dir = subPath?.takeIf { it.isNotBlank() }
+                    ?.let { File(downloads, it).apply { mkdirs() } }
+                    ?: downloads
+                val target = uniqueFile(dir, displayName)
                 stagedFile.copyTo(target, overwrite = true)
                 stagedFile.delete()
                 Result.Private(target)

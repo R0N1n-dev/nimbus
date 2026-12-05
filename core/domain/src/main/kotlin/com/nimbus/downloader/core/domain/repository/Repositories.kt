@@ -42,7 +42,7 @@ interface DownloadRepository {
 data class SettingsSnapshot(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
-    val accentSeed: Int = 0xFF7BB99F.toInt(),
+    val accent: String = "mint",
     val amoled: Boolean = false,
     val maxConcurrent: Int = 3,
     val perProtocolLimits: Map<DownloadType, Int> = emptyMap(),
@@ -74,6 +74,9 @@ data class SettingsSnapshot(
     val proxyHost: String? = null,
     val proxyPort: Int = 0,
     val proxySocks: Boolean = false,
+    val folderRulesEnabled: Boolean = false,
+    val folderPattern: String = "{type}",
+    val batterySaver: Boolean = false,
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -84,7 +87,7 @@ interface SettingsRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setAmoled(enabled: Boolean)
-    suspend fun setAccentSeed(colorArgb: Long)
+    suspend fun setAccent(name: String)
     suspend fun setMaxConcurrent(max: Int)
     suspend fun setDefaultConnections(connections: Int)
     suspend fun setGlobalSpeedCap(bps: Long?)
@@ -106,6 +109,8 @@ interface SettingsRepository {
     suspend fun setVideoSubtitleLang(lang: String?)
     suspend fun setWebDavTarget(enabled: Boolean, baseUrl: String?, username: String?, remoteDir: String?)
     suspend fun setProxy(enabled: Boolean, host: String?, port: Int, socks: Boolean)
+    suspend fun setFolderRules(enabled: Boolean, pattern: String)
+    suspend fun setBatterySaver(enabled: Boolean)
 }
 
 interface CredentialRepository {

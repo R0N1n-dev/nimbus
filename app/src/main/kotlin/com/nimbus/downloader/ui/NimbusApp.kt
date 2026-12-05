@@ -31,6 +31,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nimbus.downloader.core.designsystem.components.NavDestination
 import com.nimbus.downloader.core.designsystem.components.NimbusBottomBar
+import com.nimbus.downloader.core.designsystem.theme.Accent
 import com.nimbus.downloader.core.designsystem.theme.NimbusTheme
 import com.nimbus.downloader.core.designsystem.theme.NimbusThemeMode
 import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
@@ -72,6 +73,9 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
     SystemBarAppearance(dark = dark || settings.amoled)
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val accent = runCatching {
+        Accent.valueOf(settings.accent.uppercase())
+    }.getOrDefault(Accent.MINT)
     NimbusTheme(
         mode = when (settings.themeMode) {
             ThemeMode.SYSTEM -> NimbusThemeMode.SYSTEM
@@ -79,6 +83,7 @@ fun NimbusApp(onActiveDownloadsChanged: (Boolean) -> Unit) {
             ThemeMode.DARK -> NimbusThemeMode.DARK
         },
         amoled = settings.amoled,
+        accent = accent,
     ) {
         if (settings.useDynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val context = LocalContext.current

@@ -1,6 +1,10 @@
 package com.nimbus.downloader.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -28,6 +33,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,6 +104,10 @@ fun SettingsScreen() {
                                 )
                             }
                         }
+                        AccentPicker(
+                            selected = snapshot.accent,
+                            onSelect = viewModel::setAccent,
+                        )
                         ToggleRow(
                             title = "AMOLED black",
                             description = "True black for OLED screens",
@@ -318,6 +329,12 @@ fun SettingsScreen() {
                                 )
                             },
                         )
+                        ToggleRow(
+                            title = "Battery-aware throttling",
+                            description = "Drop to 1 connection under 15% battery",
+                            checked = snapshot.batterySaver,
+                            onChange = viewModel::setBatterySaver,
+                        )
                         if (snapshot.nightScheduleEnabled) {
                             SliderSetting(
                                 title = "From",
@@ -354,6 +371,11 @@ fun SettingsScreen() {
                         )
                     }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "STORAGE")
+                FolderRulesCard(snapshot = snapshot, viewModel = viewModel)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -780,6 +802,103 @@ private fun LabeledFieldInline(
                     }
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun AccentPicker(
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    val choices = listOf(
+        "mint" to palette.mint,
+        "lavender" to palette.lavender,
+        "peach" to palette.peach,
+        "rose" to palette.rose,
+        "sky" to palette.sky,
+        "butter" to palette.butter,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "Accent",
+            style = type.titleSmall,
+            color = palette.ink,
+            modifier = Modifier.weight(1f),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            choices.forEach { (name, color) ->
+                val isSelected = selected == name
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                            width = 2.dp,
+                            color = if (isSelected) palette.ink else Color.Transparent,
+                            shape = CircleShape,
+                        )
+                        .clickable { onSelect(name) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRulesCard(
+    snapshot: com.nimbus.downloader.core.domain.repository.SettingsSnapshot,
+    viewModel: SettingsViewModel,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    var patternDraft by rememberSaveable(snapshot.folderPattern) {
+        mutableStateOf(snapshot.folderPattern)
+    }
+    ColumnCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToggleRow(
+                title = "Auto-file downloads",
+                description = "Sort finished downloads into subfolders",
+                checked = snapshot.folderRulesEnabled,
+                onChange = { enabled -> viewModel.setFolderRules(enabled, patternDraft) },
+            )
+            if (snapshot.folderRulesEnabled) {
+                LabeledFieldInline(
+                    label = "Folder pattern",
+                    value = patternDraft,
+                    hint = "{type}/{site}",
+                    onDraft = { patternDraft = it },
+                )
+                val sample = com.nimbus.downloader.core.data.storage.FolderRules.build(
+                    pattern = patternDraft,
+                    typeName = "video",
+                    siteHost = "example.com",
+                    epochMs = System.currentTimeMillis(),
+                )
+                Text(
+                    text = if (sample.isNullOrBlank()) {
+                        "Pattern produces an empty path — downloads land in Download/"
+                    } else {
+                        "Example: Download/$sample"
+                    },
+                    style = type.bodySmall,
+                    color = palette.inkMuted,
+                )
+                Text(
+                    text = "Tokens: {type} {site} {date} · max 3 levels",
+                    style = type.bodySmall,
+                    color = palette.inkFaint,
+                )
+                PillButton(
+                    label = "Save pattern",
+                    enabled = patternDraft.isNotBlank(),
+                    onClick = { viewModel.setFolderRules(true, patternDraft) },
+                )
+            }
         }
     }
 }

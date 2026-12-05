@@ -3,6 +3,7 @@ package com.nimbus.downloader.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nimbus.downloader.core.data.lan.LanShareServer
+import com.nimbus.downloader.core.domain.checksum.ChecksumEngine
 import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.model.TaskStatus
@@ -40,6 +41,13 @@ data class StorageStats(
     val completedCount: Int = 0,
     val perTypeBytes: Map<DownloadType, Long> = emptyMap(),
     val biggest: List<DownloadTask> = emptyList(),
+)
+
+data class SweepState(
+    val running: Boolean = false,
+    val checked: Int = 0,
+    val total: Int = 0,
+    val failedTitles: List<String> = emptyList(),
 )
 
 @OptIn(FlowPreview::class)
@@ -97,6 +105,49 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun cleanCompleted() = viewModelScope.launch {
         container.downloadRepository.clearCompleted()
+    }
+
+    private val _sweep = MutableStateFlow(SweepState())
+    val sweep: StateFlow<SweepState> = _sweep.asStateFlow()
+
+    fun runIntegritySweep() {
+        if (_sweep.value.running) return
+        viewModelScope.launch {
+            _sweep.value = SweepState(running = true)
+            val targets = withContext(Dispatchers.IO) {
+                container.downloadRepository.observeAll().first()
+                    .filter { it.status == TaskStatus.COMPLETED }
+                    .filter { it.checksum != null }
+                    .filter { !it.destinationPath.isNullOrBlank() }
+            }
+            val failed = mutableListOf<String>()
+            targets.forEachIndexed { index, task ->
+                val checksum = task.checksum
+                val path = task.destinationPath
+                if (checksum == null || path == null) return@forEachIndexed
+                val file = File(path)
+                val actual = if (file.isFile) {
+                    runCatching {
+                        file.inputStream().use {
+                            ChecksumEngine.compute(it, checksum.algorithm)
+                        }
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val expected = checksum.expected ?: checksum.actual
+                if (actual == null || !actual.equals(expected, ignoreCase = true)) {
+                    failed += task.title
+                }
+                _sweep.value = _sweep.value.copy(checked = index + 1, total = targets.size)
+            }
+            _sweep.value = SweepState(
+                running = false,
+                checked = targets.size,
+                total = targets.size,
+                failedTitles = failed,
+            )
+        }
     }
 
     fun startSharing() = viewModelScope.launch {

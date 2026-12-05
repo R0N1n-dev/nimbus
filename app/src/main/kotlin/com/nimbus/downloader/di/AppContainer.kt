@@ -29,6 +29,7 @@ import com.nimbus.downloader.core.domain.repository.DownloadRepository
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
 import com.nimbus.downloader.core.domain.usecase.AddDownloadUseCase
 import com.nimbus.downloader.core.domain.usecase.ParseLinkUseCase
+import com.nimbus.downloader.queue.BatteryWatcher
 import com.nimbus.downloader.queue.ConstraintChecker
 import com.nimbus.downloader.queue.DownloadCoordinator
 import com.nimbus.downloader.rss.FeedReader
@@ -110,6 +111,8 @@ class AppContainer(private val appContext: Context) {
         EngineUpdateChecker(okHttp, ytDlpInstaller, ffmpegInstaller)
     }
 
+    val batteryWatcher: BatteryWatcher by lazy { BatteryWatcher(appContext) }
+
     val videoEngine: VideoExtractionEngine by lazy {
         val muxer = FfmpegMuxer { ffmpegInstaller.installedBinary()?.absolutePath }
         YtDlpVideoEngine(
@@ -176,6 +179,7 @@ class AppContainer(private val appContext: Context) {
             mediaStoreWriter = mediaStoreWriter,
             downloadTarget = downloadTarget,
             constraintChecker = { task -> checker(task) },
+            batteryStatus = { batteryWatcher.state.value },
         )
     }
 }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.libtorrent4j.AddTorrentParams
@@ -35,6 +36,8 @@ class LibTorrentEngine(
 ) : TorrentEngine {
 
     override val engineName: String = "libtorrent (BitTorrent v1/v2)"
+
+    private val activeHandles = ConcurrentHashMap<String, TorrentHandle>()
 
     private fun ensureSession() {
         if (!session.isRunning) {
@@ -78,11 +81,13 @@ class LibTorrentEngine(
         }
 
         var lastWrite = 0L
+        try {
         while (true) {
             val handle = session.find(infoHash)
                 ?: return@flow emit(
                     EngineEvent.Failed("Torrent was not added to the session", retryable = false),
                 )
+            activeHandles[source.uri] = handle
             val status = handle.status()
             val errorCode = status.errorCode()
             if (handle.torrentFile() != null && errorCode.getValue() != 0) {
@@ -110,7 +115,15 @@ class LibTorrentEngine(
             }
             delay(POLL_INTERVAL_MS)
         }
+        } finally {
+            activeHandles.remove(source.uri)
+        }
     }.flowOn(Dispatchers.IO)
+
+    override fun previewFile(source: TorrentSource): File? {
+        val handle = activeHandles[source.uri] ?: return null
+        return biggestFile(handle)?.takeIf { it.exists() && it.length() > 0 }
+    }
 
     override suspend fun setSequential(downloadId: Long, enabled: Boolean) {
         // Sequential order is applied when the torrent is added to the session.

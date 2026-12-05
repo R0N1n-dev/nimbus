@@ -6,6 +6,7 @@ import com.nimbus.downloader.core.domain.model.PlaylistEntry
 import com.nimbus.downloader.core.domain.model.TorrentFileEntry
 import com.nimbus.downloader.core.domain.model.VideoDetails
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 
 sealed interface EngineEvent {
     data class MetadataReady(val totalBytes: Long, val fileName: String?, val mimeType: String?) : EngineEvent
@@ -75,10 +76,14 @@ interface TorrentEngine {
     suspend fun setSequential(downloadId: Long, enabled: Boolean)
     suspend fun setFilePriority(downloadId: Long, fileIndex: Int, selected: Boolean)
     suspend fun addTrackers(downloadId: Long, trackers: List<String>)
+
+    fun previewFile(source: TorrentSource): File? = null
+
     val engineName: String
 }
 
 sealed interface TorrentSource {
-    data class Magnet(val uri: String) : TorrentSource
-    data class TorrentFile(val uri: String) : TorrentSource
+    val uri: String
+    data class Magnet(override val uri: String) : TorrentSource
+    data class TorrentFile(override val uri: String) : TorrentSource
 }

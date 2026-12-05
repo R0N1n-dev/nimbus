@@ -91,6 +91,19 @@ impact/effort. Shipped items marked.
   after restart (torrent engine not routed through it)
 - Launcher shortcuts — long-press app icon: Add link, Queue, Library
 
+## Shipped from Tier 3
+- Folder rules — optional pattern ({type}/{site}/{date}, max 3 levels,
+  traversal-sanitized) auto-filing finished downloads into Download/ subfolders
+- Battery-aware throttling — drops to 1 connection under 15% battery when not
+  charging (opt-in toggle)
+- Torrent preview — plays the biggest file of an active torrent while it
+  downloads (works best with sequential mode); opens the partial file through
+  FileProvider in any installed player
+- Integrity sweep — re-hash every finished download that has a checksum and
+  report mismatches from Library
+- Accent editor — pick which pastel trio plays the primary accent across the
+  whole app (persisted, light/dark aware)
+
 ## Big swings (high effort, differentiators)
 13. **Bridge protocol** — optional desktop companion for remote queueing.
 14. **Multi-part video merging** — HLS/DASH segment downloads with ffmpeg concat.
@@ -124,7 +137,7 @@ impact/effort. Shipped items marked.
     user proxy; privacy win, one settings field per engine.
 12. **Launcher shortcuts** — long-press app icon: Add link, Queue, Library.
 
-### Tier 3 — polish and power users (lower impact, niche) — next up
+### Tier 3 — polish and power users (lower impact, niche) — shipped
 13. **Folder rules** — auto-file completions into subfolders by type, site,
     or date pattern.
 14. **Battery-aware throttling** — drop connection counts under 15% battery

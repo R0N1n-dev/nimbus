@@ -158,6 +158,18 @@ class SettingsViewModel(
         _messages.tryEmit("Proxy saved \u2014 takes effect after Nimbus restarts")
     }
 
+    fun setAccent(name: String) = viewModelScope.launch {
+        repository.setAccent(name)
+    }
+
+    fun setFolderRules(enabled: Boolean, pattern: String) = viewModelScope.launch {
+        repository.setFolderRules(enabled, pattern)
+    }
+
+    fun setBatterySaver(enabled: Boolean) = viewModelScope.launch {
+        repository.setBatterySaver(enabled)
+    }
+
     fun saveWebDav(
         enabled: Boolean,
         baseUrl: String?,

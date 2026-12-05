@@ -9,11 +9,13 @@ import com.nimbus.downloader.core.domain.model.DownloadTask
 import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.model.MediaKind
 import com.nimbus.downloader.core.domain.model.TaskStatus
+import com.nimbus.downloader.core.domain.policy.BatteryPolicy
 import com.nimbus.downloader.core.domain.repository.DownloadRepository
 import com.nimbus.downloader.core.domain.repository.SettingsRepository
 import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.retry.ExponentialBackoff
 import com.nimbus.downloader.core.domain.schedule.ScheduleWindow
+import com.nimbus.downloader.core.data.storage.FolderRules
 import com.nimbus.downloader.core.data.storage.MediaStoreWriter
 import com.nimbus.downloader.core.data.target.DownloadTarget
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +44,9 @@ class DownloadCoordinator(
     private val mediaStoreWriter: MediaStoreWriter,
     private val downloadTarget: DownloadTarget? = null,
     private val constraintChecker: (DownloadTask) -> Boolean = { true },
+    private val batteryStatus: () -> BatteryWatcher.State = {
+        BatteryWatcher.State(100, charging = true)
+    },
 ) {
     private val jobs = ConcurrentHashMap<Long, Job>()
     private var supervisorJob: Job? = null
@@ -274,11 +279,21 @@ class DownloadCoordinator(
         downloadTarget?.let { target ->
             runCatching { target.upload(staged, displayName, category.folder) }
         }
+        val snapshot = runCatching { settings.current() }.getOrNull()
+        val subPath = snapshot?.takeIf { it.folderRulesEnabled }?.let { s ->
+            FolderRules.build(
+                pattern = s.folderPattern,
+                typeName = task.type.name.lowercase(),
+                siteHost = siteHost(task.url),
+                epochMs = System.currentTimeMillis(),
+            )
+        }
         val result = mediaStoreWriter.publish(
             stagedFile = staged,
             displayName = displayName,
             mimeType = task.mimeType,
             category = category,
+            subPath = subPath,
         )
         return when (result) {
             is MediaStoreWriter.Result.Stored -> result.displayPath
@@ -287,7 +302,7 @@ class DownloadCoordinator(
         }
     }
 
-    private fun engineFlowFor(task: DownloadTask) = when (task.type) {
+    private suspend fun engineFlowFor(task: DownloadTask) = when (task.type) {
         DownloadType.TORRENT -> torrentFlow(task)
 
         DownloadType.VIDEO -> videoFlow(task)
@@ -296,7 +311,7 @@ class DownloadCoordinator(
             com.nimbus.downloader.core.domain.engine.DirectDownloadRequest(
                 id = task.id,
                 url = task.url,
-                connections = task.connections.coerceAtLeast(1),
+                connections = effectiveConnections(task.connections),
                 checksum = task.checksum?.let {
                     com.nimbus.downloader.core.domain.model.ChecksumSpec(it.algorithm, it.expected ?: it.actual)
                 },
@@ -304,6 +319,21 @@ class DownloadCoordinator(
             ),
         )
     }
+
+    private suspend fun effectiveConnections(base: Int): Int {
+        val battery = batteryStatus()
+        val saver = runCatching { settings.current().batterySaver }.getOrDefault(false)
+        return BatteryPolicy.connections(
+            base = base.coerceAtLeast(1),
+            saverEnabled = saver,
+            levelPercent = battery.levelPercent,
+            charging = battery.charging,
+        )
+    }
+
+    private fun siteHost(url: String): String? = runCatching {
+        android.net.Uri.parse(url).host?.removePrefix("www.")
+    }.getOrNull()
 
     private fun torrentFlow(task: DownloadTask) = kotlinx.coroutines.flow.flow {
         val source = TorrentSource.Magnet(task.url).takeIf { task.url.startsWith("magnet:") }
