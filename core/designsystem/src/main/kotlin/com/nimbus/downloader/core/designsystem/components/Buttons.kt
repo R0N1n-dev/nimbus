@@ -69,6 +69,8 @@ fun PillButton(
             text = label,
             style = type.titleSmall,
             color = if (enabled) fg else palette.inkFaint,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
@@ -80,16 +82,22 @@ fun GhostButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     contentColor: Color? = null,
+    enabled: Boolean = true,
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
     val interaction = remember { MutableInteractionSource() }
+    val tint = when {
+        !enabled -> palette.inkFaint
+        else -> contentColor ?: palette.inkMuted
+    }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 onClick = onClick,
             )
             .pressScale(interaction)
@@ -100,7 +108,7 @@ fun GhostButton(
             Icon(
                 imageVector = it,
                 contentDescription = null,
-                tint = contentColor ?: palette.inkMuted,
+                tint = tint,
                 modifier = Modifier.size(17.dp),
             )
             Box(Modifier.size(6.dp))
@@ -108,7 +116,9 @@ fun GhostButton(
         Text(
             text = label,
             style = type.titleSmall,
-            color = contentColor ?: palette.inkMuted,
+            color = tint,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }

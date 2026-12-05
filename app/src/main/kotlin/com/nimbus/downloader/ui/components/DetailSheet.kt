@@ -39,7 +39,7 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -122,19 +122,10 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
                     },
                 )
 
-                TaskStatus.COMPLETED -> GhostButton(
-                    label = "Remove",
-                    icon = Icons.Rounded.Delete,
-                    onClick = {
-                        scope.launch {
-                            container.downloadRepository.remove(task.id)
-                            onDismiss()
-                        }
-                    },
-                )
+                else -> {}
             }
             GhostButton(
-                label = "Remove from list",
+                label = "Remove",
                 icon = Icons.Rounded.Delete,
                 onClick = {
                     scope.launch {

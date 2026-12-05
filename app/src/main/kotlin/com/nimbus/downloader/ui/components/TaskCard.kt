@@ -100,18 +100,26 @@ fun TaskCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Line(text = task.title, emphasized = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat("${typeLabel(task.type)} · ${statusLabel(task.status)}")
-                if (task.totalBytes > 0) {
-                    Stat("${Format.bytes(task.downloadedBytes)} / ${Format.bytes(task.totalBytes)}")
-                } else if (task.downloadedBytes > 0) {
-                    Stat(Format.bytes(task.downloadedBytes))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val sizeText = when {
+                    task.totalBytes > 0 -> "${Format.bytes(task.downloadedBytes)} / ${Format.bytes(task.totalBytes)}"
+                    task.downloadedBytes > 0 -> Format.bytes(task.downloadedBytes)
+                    else -> null
                 }
+                val etaText = if (task.status == TaskStatus.DOWNLOADING &&
+                    task.speedBps > 0 && task.totalBytes > task.downloadedBytes
+                ) {
+                    Format.eta((task.totalBytes - task.downloadedBytes) / task.speedBps)
+                } else {
+                    null
+                }
+                Stat(
+                    listOfNotNull("${typeLabel(task.type)} · ${statusLabel(task.status)}", sizeText, etaText)
+                        .joinToString("  ·  "),
+                    modifier = Modifier.weight(1f),
+                )
                 if (task.status == TaskStatus.DOWNLOADING && task.speedBps > 0) {
                     Stat(Format.speed(task.speedBps), color = accent)
-                }
-                if (task.status == TaskStatus.DOWNLOADING && task.speedBps > 0 && task.totalBytes > task.downloadedBytes) {
-                    Stat(Format.eta((task.totalBytes - task.downloadedBytes) / task.speedBps))
                 }
             }
             if (task.status == TaskStatus.DOWNLOADING && !segments.isNullOrEmpty()) {
@@ -183,12 +191,14 @@ private fun Line(
 }
 
 @Composable
-private fun Stat(text: String, color: Color? = null) {
+private fun Stat(text: String, color: Color? = null, modifier: Modifier = Modifier) {
     val palette = NimbusThemeValues.palette
     androidx.compose.material3.Text(
         text = text,
         style = NimbusThemeValues.type.label,
         color = color ?: palette.inkFaint,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
     )
 }

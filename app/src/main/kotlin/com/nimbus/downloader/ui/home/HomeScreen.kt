@@ -298,6 +298,7 @@ private fun FeedsCard(viewModel: HomeViewModel) {
                     GhostButton(
                         label = if (scanning) "Scanning" else "Scan now",
                         icon = Icons.Rounded.RssFeed,
+                        enabled = !scanning,
                         onClick = viewModel::scanFeeds,
                     )
                 }

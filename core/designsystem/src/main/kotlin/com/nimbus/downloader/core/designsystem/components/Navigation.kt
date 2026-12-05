@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
 
@@ -54,12 +59,12 @@ fun NimbusBottomBar(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp,
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 10.dp,
             )
             .clip(RoundedCornerShape(28.dp))
             .background(palette.surface)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         destinations.forEach { destination ->
             val selected = destination.id == selectedId
@@ -69,9 +74,14 @@ fun NimbusBottomBar(
                 label = "navTint",
             )
             val container by animateColorAsState(
-                targetValue = if (selected) palette.ink else palette.background,
+                targetValue = if (selected) palette.ink else Color.Transparent,
                 animationSpec = tween(200),
                 label = "navContainer",
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (selected) palette.ink else palette.inkFaint,
+                animationSpec = tween(200),
+                label = "navLabel",
             )
             val scale by animateFloatAsState(
                 targetValue = if (selected) 1f else 0.94f,
@@ -81,33 +91,39 @@ fun NimbusBottomBar(
             val interaction = remember { MutableInteractionSource() }
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
+                    .weight(1f)
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
                     ) { onSelect(destination.id) }
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .scale(scale),
+                    .semantics { role = Role.Tab }
+                    .padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(container)
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .padding(horizontal = 13.dp, vertical = 5.dp),
                 ) {
                     Icon(
                         imageVector = destination.icon,
                         contentDescription = destination.label,
                         tint = tint,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .scale(scale),
                     )
                 }
                 Text(
                     text = destination.label,
                     style = type.label,
-                    color = if (selected) palette.ink else palette.inkFaint,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -126,7 +142,7 @@ fun LargeTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -136,6 +152,8 @@ fun LargeTopBar(
                     text = subtitle,
                     style = type.body,
                     color = palette.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

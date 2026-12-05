@@ -312,7 +312,7 @@ fun SettingsScreen() {
             ColumnCard(Modifier.fillMaxWidth(), outlined = true) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     androidx.compose.material3.Text(
-                        text = "Nimbus 1.0",
+                        text = "Nimbus 1.1.0",
                         style = type.title,
                         color = palette.ink,
                     )
@@ -491,6 +491,8 @@ private fun YtDlpField(
                     text = "Active: $saved",
                     style = type.bodySmall,
                     color = palette.mintDeep,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             }
