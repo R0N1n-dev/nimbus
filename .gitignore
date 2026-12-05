@@ -8,3 +8,6 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+.agents/
+.claude/
+skills-lock.json
