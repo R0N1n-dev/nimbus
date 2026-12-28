@@ -5,10 +5,11 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-class EngineUpdateChecker constructor(
+class EngineUpdateChecker(
     private val client: OkHttpClient,
-    private val ytDlpInstaller: YtDlpInstaller,
-    private val ffmpegInstaller: FfmpegInstaller,
+    private val installedTag: () -> String?,
+    private val ffmpegInstalled: () -> Boolean,
+    private val latestReleaseUrl: String = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
 ) {
 
     data class Status(
@@ -19,9 +20,9 @@ class EngineUpdateChecker constructor(
     )
 
     suspend fun checkYtDlp(): Status = withContext(Dispatchers.IO) {
-        val installed = ytDlpInstaller.installedTag() ?: YtDlpRelease.TAG
+        val installed = installedTag() ?: YtDlpRelease.TAG
         val latest = runCatching {
-            fetchLatestTag("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+            fetchLatestTag(latestReleaseUrl)
         }.getOrNull()
         Status(
             installedTag = installed,
@@ -36,7 +37,7 @@ class EngineUpdateChecker constructor(
     }
 
     suspend fun checkFfmpeg(): Status {
-        val installed = ffmpegInstaller.installedBinary() != null
+        val installed = ffmpegInstalled()
         return Status(
             installedTag = null,
             latestTag = null,

@@ -108,7 +108,11 @@ class AppContainer(val appContext: Context) {
     }
 
     val engineUpdateChecker: EngineUpdateChecker by lazy {
-        EngineUpdateChecker(okHttp, ytDlpInstaller, ffmpegInstaller)
+        EngineUpdateChecker(
+            okHttp,
+            installedTag = { ytDlpInstaller.installedTag() },
+            ffmpegInstalled = { ffmpegInstaller.installedBinary() != null },
+        )
     }
 
     val batteryWatcher: BatteryWatcher by lazy { BatteryWatcher(appContext) }

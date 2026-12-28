@@ -103,4 +103,98 @@ class LanShareServerTest {
             server.stop()
         }
     }
+
+    @Test
+    fun `suffix range returns last bytes with 206`() {
+        val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
+        val file = File.createTempFile("nimbus-suffix", ".bin").apply { writeBytes(payload) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "suffix.bin", "application/octet-stream")))
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            connection.setRequestProperty("Range", "bytes=-4")
+            assertEquals(206, connection.responseCode)
+            assertEquals("bytes 12-15/16", connection.getHeaderField("Content-Range"))
+            assertArrayEquals("cdef".toByteArray(Charsets.UTF_8), connection.inputStream.use { it.readBytes() })
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `open ended range serves from start offset to end of file`() {
+        val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
+        val file = File.createTempFile("nimbus-open", ".bin").apply { writeBytes(payload) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "open.bin", "application/octet-stream")))
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            connection.setRequestProperty("Range", "bytes=10-")
+            assertEquals(206, connection.responseCode)
+            assertEquals("bytes 10-15/16", connection.getHeaderField("Content-Range"))
+            assertArrayEquals("abcdef".toByteArray(Charsets.UTF_8), connection.inputStream.use { it.readBytes() })
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `unsatisfiable range returns 416`() {
+        val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
+        val file = File.createTempFile("nimbus-416", ".bin").apply { writeBytes(payload) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "big.bin", "application/octet-stream")))
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            connection.setRequestProperty("Range", "bytes=99-")
+            assertEquals(416, connection.responseCode)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `malformed range header returns 416`() {
+        val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
+        val file = File.createTempFile("nimbus-badrange", ".bin").apply { writeBytes(payload) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "bad.bin", "application/octet-stream")))
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            connection.setRequestProperty("Range", "bytes=potato")
+            assertEquals(416, connection.responseCode)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `zero byte share serves empty 200 without content length`() {
+        val file = File.createTempFile("nimbus-empty", ".bin").apply { writeBytes(ByteArray(0)) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "empty.bin", "application/octet-stream")))
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            assertEquals(200, connection.responseCode)
+            assertEquals(-1L, connection.contentLengthLong)
+            assertArrayEquals(ByteArray(0), connection.inputStream.use { it.readBytes() })
+        } finally {
+            server.stop()
+        }
+    }
 }
