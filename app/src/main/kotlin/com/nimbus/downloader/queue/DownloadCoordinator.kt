@@ -58,8 +58,7 @@ class DownloadCoordinator(
     private val retryAttempts = ConcurrentHashMap<Long, Int>()
     private val backoff = ExponentialBackoff(maxAttempts = MAX_AUTO_RETRIES)
 
-    @Volatile
-    private var autoPausedBySchedule = false
+    private val nightSchedule = NightScheduleController()
 
     fun start() {
         if (supervisorJob?.isActive == true) return
@@ -69,7 +68,7 @@ class DownloadCoordinator(
             }
                 .distinctUntilChanged()
                 .collect { (tasks, snapshot) ->
-                    applySchedule(snapshot)
+                    applySchedule(snapshot, tasks)
                     reconcile(tasks, snapshot.maxConcurrent)
                 }
         }
@@ -90,7 +89,13 @@ class DownloadCoordinator(
 
     private fun reconcilableTasks(): Flow<List<DownloadTask>> =
         repository.observeActive().map { tasks ->
-            tasks.filter { it.status == TaskStatus.QUEUED || it.status == TaskStatus.DOWNLOADING }
+            tasks.filter {
+                it.status in setOf(
+                    TaskStatus.QUEUED,
+                    TaskStatus.DOWNLOADING,
+                    TaskStatus.FETCHING_METADATA,
+                )
+            }
         }
 
     private fun reconcile(tasks: List<DownloadTask>, maxConcurrent: Int) {
@@ -112,23 +117,19 @@ class DownloadCoordinator(
             }
     }
 
-    private suspend fun applySchedule(snapshot: SettingsSnapshot) {
+    private suspend fun applySchedule(snapshot: SettingsSnapshot, tasks: List<DownloadTask>) {
         val inWindow = ScheduleWindow.isWithin(
             nowHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
             startHour = snapshot.nightStartHour,
             endHour = snapshot.nightEndHour,
             enabled = snapshot.nightScheduleEnabled,
         )
-        when {
-            !inWindow && !autoPausedBySchedule -> {
-                autoPausedBySchedule = true
-                repository.pauseAll()
-            }
+        when (val decision = nightSchedule.onTick(inWindow, tasks.map { it.id })) {
+            NightScheduleController.Decision.PauseAll -> repository.pauseAll()
+            is NightScheduleController.Decision.Resume ->
+                decision.ids.forEach { repository.resume(it) }
 
-            inWindow && autoPausedBySchedule -> {
-                autoPausedBySchedule = false
-                repository.resumeAll()
-            }
+            NightScheduleController.Decision.None -> Unit
         }
     }
 
