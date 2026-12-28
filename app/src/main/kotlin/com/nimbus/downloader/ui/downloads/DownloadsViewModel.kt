@@ -38,7 +38,7 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     private val _selection = MutableStateFlow<Set<Long>>(emptySet())
     val selection: StateFlow<Set<Long>> = _selection.asStateFlow()
 
-    private var lastRemoved: DownloadTask? = null
+    private var lastRemoved: List<DownloadTask> = emptyList()
 
     val segmentFractions: StateFlow<Map<Long, List<Float>>> get() = container.coordinator.segmentFractions
 
@@ -83,17 +83,18 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     fun resume(id: Long) = viewModelScope.launch { container.downloadRepository.resume(id) }
 
     fun remove(id: Long) = viewModelScope.launch {
-        lastRemoved = container.downloadRepository.get(id)
+        val removed = container.downloadRepository.get(id)
+        lastRemoved = listOfNotNull(removed)
         container.downloadRepository.remove(id)
         _events.tryEmit("Removed from queue")
     }
 
     fun undoRemove() = viewModelScope.launch {
-        lastRemoved?.let { task ->
-            container.downloadRepository.update(task)
+        if (lastRemoved.isNotEmpty()) {
+            lastRemoved.forEach { container.downloadRepository.update(it) }
             _events.tryEmit("Restored")
         }
-        lastRemoved = null
+        lastRemoved = emptyList()
     }
 
     fun pauseAll() = viewModelScope.launch { container.downloadRepository.pauseAll() }
@@ -110,7 +111,12 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun enterSelection(id: Long) {
-        _selection.value = setOf(id)
+        val current = _selection.value
+        if (current.isNotEmpty()) {
+            toggleSelected(id)
+        } else {
+            _selection.value = setOf(id)
+        }
     }
 
     fun toggleSelected(id: Long) {
@@ -136,7 +142,10 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun removeSelected() = viewModelScope.launch {
-        _selection.value.forEach { container.downloadRepository.remove(it) }
+        val doomed = _selection.value
+        lastRemoved = doomed.mapNotNull { container.downloadRepository.get(it) }
+        doomed.forEach { container.downloadRepository.remove(it) }
         clearSelection()
+        _events.tryEmit("Removed ${lastRemoved.size} downloads")
     }
 }

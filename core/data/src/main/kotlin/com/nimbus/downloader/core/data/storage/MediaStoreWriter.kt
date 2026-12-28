@@ -51,7 +51,9 @@ class MediaStoreWriter constructor(
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                Result.Stored(uri, displayName)
+                // destinationPath must stay resolvable: the content URI is what
+                // Library open, integrity sweep and LAN share key off.
+                Result.Stored(uri, uri.toString())
             } else {
                 val downloads = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS,

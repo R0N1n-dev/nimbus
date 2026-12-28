@@ -104,6 +104,25 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), StorageStats())
 
     fun cleanCompleted() = viewModelScope.launch {
+        val doomed = container.downloadRepository.observeAll().first()
+            .filter { it.status == TaskStatus.COMPLETED }
+        withContext(Dispatchers.IO) {
+            doomed.forEach { task ->
+                val path = task.destinationPath ?: return@forEach
+                runCatching {
+                    if (path.startsWith("content://")) {
+                        container.appContext.contentResolver.delete(
+                            android.net.Uri.parse(path),
+                            null,
+                            null,
+                        )
+                    } else {
+                        val file = File(path)
+                        if (file.exists()) file.deleteRecursively()
+                    }
+                }
+            }
+        }
         container.downloadRepository.clearCompleted()
     }
 
@@ -125,15 +144,18 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 val checksum = task.checksum
                 val path = task.destinationPath
                 if (checksum == null || path == null) return@forEachIndexed
-                val file = File(path)
-                val actual = if (file.isFile) {
-                    runCatching {
-                        file.inputStream().use {
+                val actual = when {
+                    path.startsWith("content://") -> runCatching {
+                        container.appContext.contentResolver
+                            .openInputStream(android.net.Uri.parse(path))
+                            ?.use { ChecksumEngine.compute(it, checksum.algorithm) }
+                    }.getOrNull()
+                    File(path).isFile -> runCatching {
+                        File(path).inputStream().use {
                             ChecksumEngine.compute(it, checksum.algorithm)
                         }
                     }.getOrNull()
-                } else {
-                    null
+                    else -> null
                 }
                 val expected = checksum.expected ?: checksum.actual
                 if (actual == null || !actual.equals(expected, ignoreCase = true)) {
@@ -158,14 +180,27 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 .filter { it.status == TaskStatus.COMPLETED }
                 .mapNotNull { task ->
                     val path = task.destinationPath ?: return@mapNotNull null
-                    if (path.startsWith("content://")) return@mapNotNull null
-                    val file = File(path)
-                    if (!file.exists() || !file.isFile) return@mapNotNull null
-                    LanShareServer.Share(
-                        file = file,
-                        displayName = task.fileName ?: task.title.ifEmpty { file.name },
-                        mimeType = task.mimeType,
-                    )
+                    if (path.startsWith("content://")) {
+                        val uri = android.net.Uri.parse(path)
+                        val resolver = container.appContext.contentResolver
+                        val size = runCatching {
+                            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                        }.getOrNull() ?: -1L
+                        if (size < 0) return@mapNotNull null
+                        LanShareServer.Share(
+                            displayName = task.fileName ?: task.title.ifEmpty { "download" },
+                            mimeType = task.mimeType,
+                            sizeBytes = size,
+                        ) { runCatching { resolver.openInputStream(uri) }.getOrNull() }
+                    } else {
+                        val file = File(path)
+                        if (!file.exists() || !file.isFile) return@mapNotNull null
+                        LanShareServer.Share(
+                            file = file,
+                            displayName = task.fileName ?: task.title.ifEmpty { file.name },
+                            mimeType = task.mimeType,
+                        )
+                    }
                 }
         }
         if (shareable.isEmpty()) {

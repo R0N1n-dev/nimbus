@@ -106,7 +106,16 @@ fun DetailSheet(task: DownloadTask?, onDismiss: () -> Unit) {
                 if (checksum.verified) "Verified · ${checksum.actual.take(16)}…" else "Mismatch",
             )
         }
-        task.destinationPath?.let { DetailRow("Saved to", it) }
+        task.destinationPath?.let { path ->
+            DetailRow(
+                "Saved to",
+                if (path.startsWith("content://")) {
+                    task.fileName ?: "MediaStore"
+                } else {
+                    path
+                },
+            )
+        }
         TagsEditor(task = task)
         DetailRow(
             "Added",

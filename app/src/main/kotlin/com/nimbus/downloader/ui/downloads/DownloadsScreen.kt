@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -132,6 +133,17 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
                 icon = Icons.Rounded.PlayArrow,
                 onClick = viewModel::resumeAll,
             )
+            GhostButton(
+                label = if (selection.isEmpty()) "Select" else "Cancel",
+                icon = Icons.Rounded.Checklist,
+                onClick = {
+                    if (selection.isEmpty()) {
+                        tasks.firstOrNull()?.let { viewModel.enterSelection(it.id) }
+                    } else {
+                        viewModel.clearSelection()
+                    }
+                },
+            )
         }
 
         if (tasks.isEmpty()) {
@@ -174,7 +186,7 @@ fun DownloadsScreen(onSelectTask: (Long) -> Unit) {
             hostState = snackbar,
             modifier = Modifier
                 .align(androidx.compose.ui.Alignment.BottomCenter)
-                .padding(bottom = 96.dp),
+                .padding(bottom = if (selection.isEmpty()) 96.dp else 152.dp),
         )
     }
 }
@@ -321,7 +333,14 @@ private fun ReorderableQueue(
                     onRemove = { onRemove(task.id) },
                     dragHandleModifier = dragModifier?.padding(horizontal = 8.dp),
                     selected = if (selecting) task.id in selection else null,
-                    onLongClick = { onLongPress(task.id) },
+                    // Long-press on a draggable queued card starts a reorder drag;
+                    // firing selection there too would yank the screen into
+                    // select mode mid-drag, so only non-draggable cards opt in.
+                    onLongClick = if (dragModifier == null) {
+                        { onLongPress(task.id) }
+                    } else {
+                        null
+                    },
                 )
             }
         }

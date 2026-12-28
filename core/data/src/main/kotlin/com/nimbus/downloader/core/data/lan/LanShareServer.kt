@@ -17,7 +17,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 class LanShareServer(
     private val port: Int = 0,
 ) {
-    data class Share(val file: File, val displayName: String, val mimeType: String?)
+    class Share(
+        val displayName: String,
+        val mimeType: String?,
+        val sizeBytes: Long,
+        val open: () -> java.io.InputStream?,
+    ) {
+        constructor(file: File, displayName: String, mimeType: String?) : this(
+            displayName = displayName,
+            mimeType = mimeType,
+            sizeBytes = if (file.isFile) file.length() else -1L,
+            open = { runCatching { file.inputStream() }.getOrNull() },
+        )
+    }
 
     data class SharedEntry(val token: String, val share: Share)
 
@@ -37,7 +49,7 @@ class LanShareServer(
     fun start(entries: List<Share>) {
         check(!running.get()) { "LAN share already running" }
         shares.clear()
-        entries.filter { it.file.exists() && it.file.isFile }.forEach { shares[allocateToken()] = it }
+        entries.filter { it.sizeBytes >= 0 }.forEach { shares[allocateToken()] = it }
         if (shares.isEmpty()) error("Nothing shareable")
         val socket = ServerSocket(port, 50, InetAddress.getByName("0.0.0.0"))
         serverSocket = socket
@@ -78,11 +90,20 @@ class LanShareServer(
                 client.soTimeout = SOCKET_TIMEOUT_MS
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
                 val requestLine = reader.readLine() ?: return
-                while (reader.readLine()?.isNotEmpty() == true) { /* drain headers */ }
                 val parts = requestLine.split(" ")
                 if (parts.size < 2) return
                 val method = parts[0].uppercase(Locale.US)
                 val path = URLDecoder.decode(parts[1], Charsets.UTF_8.name())
+                val headers = HashMap<String, String>()
+                var headerLine = reader.readLine()
+                while (headerLine != null && headerLine.isNotEmpty()) {
+                    val colon = headerLine.indexOf(':')
+                    if (colon > 0) {
+                        headers[headerLine.substring(0, colon).trim().lowercase(Locale.US)] =
+                            headerLine.substring(colon + 1).trim()
+                    }
+                    headerLine = reader.readLine()
+                }
                 when {
                     method == "GET" && path == "/" -> respondIndex(client)
                     method == "GET" && path.startsWith("/file/") -> {
@@ -91,7 +112,7 @@ class LanShareServer(
                         if (share == null) {
                             respond(client, 404, "text/plain", "Not found")
                         } else {
-                            respondFile(client, share)
+                            respondFile(client, share, headers["range"])
                         }
                     }
 
@@ -113,20 +134,86 @@ class LanShareServer(
         respond(client, 200, "text/html; charset=utf-8", body)
     }
 
-    private fun respondFile(client: Socket, share: Share) {
-        val file = share.file
+    private fun respondFile(client: Socket, share: Share, rangeHeader: String?) {
         val type = share.mimeType ?: guessMime(share.displayName)
+        val size = share.sizeBytes
+        val (start, end, partial) = resolveRange(rangeHeader, size)
+        if (start < 0) {
+            respond(
+                client,
+                416,
+                "text/plain",
+                "Requested range not satisfiable",
+            )
+            return
+        }
+        val stream = runCatching { share.open() }.getOrNull()
+        if (stream == null) {
+            respond(client, 500, "text/plain", "File unavailable")
+            return
+        }
         client.getOutputStream().apply {
-            val header = "HTTP/1.1 200 OK\r\n" +
-                "Content-Type: $type\r\n" +
-                "Content-Length: ${file.length()}\r\n" +
-                "Content-Disposition: attachment; filename=\"${sanitize(share.displayName)}\"\r\n" +
-                "Connection: close\r\n\r\n"
-            write(header.toByteArray(Charsets.ISO_8859_1))
-            file.inputStream().use { input -> input.copyTo(this, 64 * 1024) }
+            val status = if (partial) "206 Partial Content" else "200 OK"
+            val builder = StringBuilder("HTTP/1.1 $status\r\n")
+                .append("Content-Type: ").append(type).append("\r\n")
+                .append("Accept-Ranges: bytes\r\n")
+                .append("Content-Disposition: attachment; filename=\"").append(sanitize(share.displayName)).append("\"\r\n")
+                .append("Connection: close\r\n")
+            if (partial) {
+                builder.append("Content-Range: bytes ").append(start).append('-').append(end)
+                    .append('/').append(size).append("\r\n")
+            }
+            if (size >= 0 && end >= start) {
+                builder.append("Content-Length: ").append(end - start + 1).append("\r\n")
+            }
+            builder.append("\r\n")
+            write(builder.toString().toByteArray(Charsets.ISO_8859_1))
+            stream.use { input ->
+                if (start > 0) {
+                    var skipped = 0L
+                    while (skipped < start) {
+                        val n = input.skip(start - skipped)
+                        if (n <= 0) break
+                        skipped += n
+                    }
+                }
+                var remaining = end - start + 1
+                val buffer = ByteArray(64 * 1024)
+                while (remaining > 0) {
+                    val read = input.read(buffer, 0, remaining.toInt().coerceAtMost(buffer.size))
+                    if (read <= 0) break
+                    write(buffer, 0, read)
+                    remaining -= read
+                }
+            }
             flush()
         }
     }
+
+    private fun resolveRange(header: String?, size: Long): Triple<Long, Long, Boolean> {
+        if (header.isNullOrBlank() || size <= 0) return Triple(0L, size - 1, false)
+        val match = Regex("bytes=(\\d*)-(\\d*)").find(header.trim()) ?: return invalidRange(size)
+        val (rawStart, rawEnd) = match.destructured
+        val start: Long
+        val end: Long
+        when {
+            rawStart.isEmpty() && rawEnd.isEmpty() -> return Triple(0L, size - 1, false)
+            rawStart.isEmpty() -> {
+                // suffix range: last N bytes
+                val suffix = rawEnd.toLongOrNull() ?: return invalidRange(size)
+                start = (size - suffix).coerceAtLeast(0L)
+                end = size - 1
+            }
+            else -> {
+                start = rawStart.toLongOrNull() ?: return invalidRange(size)
+                end = rawEnd.toLongOrNull()?.coerceAtMost(size - 1) ?: (size - 1)
+            }
+        }
+        if (start > end || start >= size) return invalidRange(size)
+        return Triple(start, end, true)
+    }
+
+    private fun invalidRange(size: Long) = Triple(-1L, -1L, true)
 
     private fun respond(client: Socket, status: Int, type: String, body: String) {
         client.getOutputStream().apply {

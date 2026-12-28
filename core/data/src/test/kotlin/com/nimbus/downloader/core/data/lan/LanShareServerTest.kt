@@ -58,4 +58,49 @@ class LanShareServerTest {
             server.stop()
         }
     }
+
+    @Test
+    fun `range request returns 206 with requested bytes`() {
+        val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
+        val file = File.createTempFile("nimbus-range", ".bin").apply { writeBytes(payload) }
+        file.deleteOnExit()
+        val server = LanShareServer(port = 0)
+        server.start(listOf(LanShareServer.Share(file, "range.bin", "application/octet-stream")))
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            connection.setRequestProperty("Range", "bytes=4-9")
+            assertEquals(206, connection.responseCode)
+            assertEquals("bytes 4-9/16", connection.getHeaderField("Content-Range"))
+            assertEquals(6L, connection.contentLengthLong)
+            assertArrayEquals("456789".toByteArray(Charsets.UTF_8), connection.inputStream.use { it.readBytes() })
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `stream backed share without file serves content`() {
+        val payload = "streamed".toByteArray(Charsets.UTF_8)
+        val server = LanShareServer(port = 0)
+        server.start(
+            listOf(
+                LanShareServer.Share(
+                    displayName = "stream.bin",
+                    mimeType = "application/octet-stream",
+                    sizeBytes = payload.size.toLong(),
+                ) { payload.inputStream() },
+            ),
+        )
+        try {
+            val token = server.tokens().single()
+            val connection = URL("http://127.0.0.1:${server.boundPort}/file/$token")
+                .openConnection() as HttpURLConnection
+            assertEquals(200, connection.responseCode)
+            assertArrayEquals(payload, connection.inputStream.use { it.readBytes() })
+        } finally {
+            server.stop()
+        }
+    }
 }

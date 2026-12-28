@@ -40,7 +40,7 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class AppContainer(private val appContext: Context) {
+class AppContainer(val appContext: Context) {
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

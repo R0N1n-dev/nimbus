@@ -47,6 +47,7 @@ import com.nimbus.downloader.core.designsystem.components.SectionHeader
 import com.nimbus.downloader.core.designsystem.components.SoftChip
 import com.nimbus.downloader.core.designsystem.format.Format
 import com.nimbus.downloader.core.designsystem.theme.NimbusThemeValues
+import com.nimbus.downloader.core.designsystem.theme.PaperLight
 import com.nimbus.downloader.core.domain.model.DownloadType
 import com.nimbus.downloader.core.domain.repository.SettingsSnapshot
 import com.nimbus.downloader.core.domain.repository.ThemeMode
@@ -813,13 +814,15 @@ private fun AccentPicker(
 ) {
     val palette = NimbusThemeValues.palette
     val type = NimbusThemeValues.type
+    // Static swatches from the base palette: reading the live palette would
+    // recolor the mint swatch to the currently chosen accent.
     val choices = listOf(
-        "mint" to palette.mint,
-        "lavender" to palette.lavender,
-        "peach" to palette.peach,
-        "rose" to palette.rose,
-        "sky" to palette.sky,
-        "butter" to palette.butter,
+        "mint" to PaperLight.mint,
+        "lavender" to PaperLight.lavender,
+        "peach" to PaperLight.peach,
+        "rose" to PaperLight.rose,
+        "sky" to PaperLight.sky,
+        "butter" to PaperLight.butter,
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
