@@ -409,7 +409,7 @@ private fun FeedsCard(viewModel: HomeViewModel) {
                             cursorBrush = SolidColor(palette.mintDeep),
                             decorationBox = { inner ->
                                 if (feedDraft.isEmpty()) {
-                                    Text("Feed URL", style = type.bodySmall, color = palette.inkFaint)
+                                    Text("Feed URL", style = type.bodySmall, color = palette.inkMuted)
                                 }
                                 inner()
                             },

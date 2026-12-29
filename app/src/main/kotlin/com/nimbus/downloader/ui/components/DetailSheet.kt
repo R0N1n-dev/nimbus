@@ -178,7 +178,7 @@ private fun FormatPicker(
         androidx.compose.material3.Text(
             text = "Format",
             style = type.label,
-            color = palette.inkFaint,
+            color = palette.inkMuted,
         )
         val choices = video.formats.filter { it.directUrl != null }.take(10)
         if (choices.size < 2) {
@@ -233,7 +233,7 @@ private fun SubtitlePicker(
         androidx.compose.material3.Text(
             text = "Subtitles",
             style = type.label,
-            color = palette.inkFaint,
+            color = palette.inkMuted,
         )
         val choices = listOf(null) + video.subtitles.map { it.lang }
         choices.forEach { lang ->
@@ -272,7 +272,7 @@ private fun DetailRow(label: String, value: String) {
         androidx.compose.material3.Text(
             text = label,
             style = type.label,
-            color = palette.inkFaint,
+            color = palette.inkMuted,
         )
         androidx.compose.material3.Text(
             text = value,
@@ -297,7 +297,7 @@ private fun TagsEditor(task: DownloadTask) {
         androidx.compose.material3.Text(
             text = "Tags",
             style = type.label,
-            color = palette.inkFaint,
+            color = palette.inkMuted,
         )
         if (task.tags.isNotEmpty()) {
             Row(

@@ -1,6 +1,7 @@
 package com.nimbus.downloader.ui.library
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,8 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -25,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -35,6 +43,7 @@ import com.nimbus.downloader.core.designsystem.components.EmptyState
 import com.nimbus.downloader.core.designsystem.components.GhostButton
 import com.nimbus.downloader.core.designsystem.components.IconTile
 import com.nimbus.downloader.core.designsystem.components.LargeTopBar
+import com.nimbus.downloader.core.designsystem.components.RoundIconButton
 import com.nimbus.downloader.core.designsystem.components.PillButton
 import com.nimbus.downloader.core.designsystem.components.SoftCard
 import com.nimbus.downloader.core.designsystem.components.SoftChip
@@ -66,12 +75,7 @@ fun LibraryScreen() {
         LargeTopBar(title = "Library", subtitle = "${results.size} saved")
 
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            com.nimbus.downloader.core.designsystem.components.BigPasteField(
-                value = query,
-                onValueChange = { viewModel.query.value = it },
-                onSubmit = {},
-                placeholder = "Search your downloads",
-            )
+            SearchField(value = query, onValueChange = { viewModel.query.value = it })
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -86,13 +90,36 @@ fun LibraryScreen() {
                     )
                 }
             }
-            LanShareCard(
-                state = lanShare,
-                onStart = viewModel::startSharing,
-                onStop = viewModel::stopSharing,
-            )
-            StorageCard(stats = storage, onClean = viewModel::cleanCompleted)
-            IntegrityCard(state = sweep, onSweep = viewModel::runIntegritySweep)
+            var openTool by remember { mutableStateOf<String?>(null) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SoftChip(
+                    label = "Share on Wi-Fi",
+                    selected = openTool == "share",
+                    onClick = { openTool = if (openTool == "share") null else "share" },
+                )
+                SoftChip(
+                    label = "Storage",
+                    selected = openTool == "storage",
+                    onClick = { openTool = if (openTool == "storage") null else "storage" },
+                )
+                SoftChip(
+                    label = "Integrity",
+                    selected = openTool == "integrity",
+                    onClick = { openTool = if (openTool == "integrity") null else "integrity" },
+                )
+            }
+            when (openTool) {
+                "share" -> LanShareCard(
+                    state = lanShare,
+                    onStart = viewModel::startSharing,
+                    onStop = viewModel::stopSharing,
+                )
+                "storage" -> StorageCard(stats = storage, onClean = viewModel::cleanCompleted)
+                "integrity" -> IntegrityCard(state = sweep, onSweep = viewModel::runIntegritySweep)
+            }
         }
 
         if (results.isEmpty()) {
@@ -322,7 +349,7 @@ private fun StorageCard(stats: StorageStats, onClean: () -> Unit) {
                 Text(
                     text = "Biggest: " + stats.biggest.joinToString(", ") { it.title.ifEmpty { it.fileName.orEmpty() } },
                     style = type.bodySmall,
-                    color = palette.inkFaint,
+                    color = palette.inkMuted,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -372,6 +399,61 @@ private fun IntegrityCard(
                     onClick = onSweep,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    val palette = NimbusThemeValues.palette
+    val type = NimbusThemeValues.type
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(palette.surface),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = palette.inkMuted,
+            modifier = Modifier
+                .padding(start = 18.dp)
+                .size(20.dp),
+        )
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(
+                    text = "Search your downloads",
+                    style = type.body,
+                    color = palette.inkFaint,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = type.body.copy(color = palette.ink),
+                cursorBrush = SolidColor(palette.mintDeep),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+            )
+        }
+        if (value.isNotEmpty()) {
+            RoundIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Clear search",
+                tint = palette.inkMuted,
+                container = Color.Transparent,
+                modifier = Modifier.padding(end = 8.dp),
+                onClick = { onValueChange("") },
+            )
         }
     }
 }

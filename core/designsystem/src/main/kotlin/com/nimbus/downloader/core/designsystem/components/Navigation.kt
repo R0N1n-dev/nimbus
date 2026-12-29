@@ -79,7 +79,7 @@ fun NimbusBottomBar(
                 label = "navContainer",
             )
             val labelColor by animateColorAsState(
-                targetValue = if (selected) palette.ink else palette.inkFaint,
+                targetValue = if (selected) palette.ink else palette.inkMuted,
                 animationSpec = tween(200),
                 label = "navLabel",
             )

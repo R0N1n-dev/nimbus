@@ -181,7 +181,7 @@ fun SectionHeader(
         Text(
             text = title,
             style = type.label,
-            color = palette.inkFaint,
+            color = palette.inkMuted,
             modifier = Modifier.weight(1f),
         )
         trailing?.invoke()

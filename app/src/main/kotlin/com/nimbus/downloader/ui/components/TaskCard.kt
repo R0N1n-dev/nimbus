@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Pause
@@ -49,7 +50,7 @@ import com.nimbus.downloader.core.domain.model.TaskStatus
 fun typeIcon(type: DownloadType) = when (type) {
     DownloadType.VIDEO -> Icons.Rounded.Videocam
     DownloadType.TORRENT -> Icons.Rounded.Link
-    DownloadType.FILE -> Icons.Rounded.Close
+    DownloadType.FILE -> Icons.Rounded.InsertDriveFile
 }
 
 @Composable
@@ -91,7 +92,7 @@ fun TaskCard(
             Icon(
                 imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (selected) accent else palette.inkFaint,
+                tint = if (selected) accent else palette.inkMuted,
                 modifier = Modifier
                     .padding(start = 16.dp)
                     .size(22.dp),
@@ -169,7 +170,7 @@ fun TaskCard(
                 Icon(
                     imageVector = Icons.Rounded.DragHandle,
                     contentDescription = "Reorder",
-                    tint = palette.inkFaint,
+                    tint = palette.inkMuted,
                     modifier = dragHandleModifier,
                 )
             }
@@ -226,7 +227,7 @@ private fun Stat(text: String, color: Color? = null, modifier: Modifier = Modifi
     androidx.compose.material3.Text(
         text = text,
         style = NimbusThemeValues.type.label,
-        color = color ?: palette.inkFaint,
+        color = color ?: palette.inkMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,

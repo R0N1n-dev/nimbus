@@ -108,7 +108,8 @@ fun GhostButton(
                 onClick = onClick,
             )
             .pressScale(interaction)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let {
@@ -142,11 +143,11 @@ fun RoundIconButton(
 ) {
     val palette = NimbusThemeValues.palette
     val interaction = remember { MutableInteractionSource() }
+    // 48dp touch target with the same visual footprint.
+    val visual = sizeDp.dp
     Box(
         modifier = modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(container ?: palette.surfaceAlt)
+            .size(48.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -155,12 +156,20 @@ fun RoundIconButton(
             .pressScale(interaction),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint ?: palette.ink,
-            modifier = Modifier.size(19.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(visual)
+                .clip(CircleShape)
+                .background(container ?: palette.surfaceAlt),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint ?: palette.ink,
+                modifier = Modifier.size(19.dp),
+            )
+        }
     }
 }
 
