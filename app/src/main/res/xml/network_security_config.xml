@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nimbus is a download manager: plain http:// links (LAN servers, older
+     hosts) and http:// WebDAV targets must keep working on Android 9+, where
+     cleartext is blocked by default. TLS handling stays platform-default. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

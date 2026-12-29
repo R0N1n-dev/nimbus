@@ -22,9 +22,25 @@ class FfmpegInstaller(
         runCatching {
             val abis = android.os.Build.SUPPORTED_ABIS?.toList() ?: emptyList()
             val asset = FfmpegRelease.assetFor(abis)
+            val expected = downloadText(FfmpegRelease.checksumsUrl())
+                .let { FfmpegRelease.expectedChecksum(it, asset) }
+                ?: error("No published checksum for $asset — refusing to install")
             val temp = File.createTempFile("ffmpeg-", ".tar.xz", targetDir.apply { mkdirs() })
             try {
                 downloadToFile(FfmpegRelease.assetUrl(asset), temp)
+                val actual = temp.inputStream().use { input ->
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        digest.update(buffer, 0, read)
+                    }
+                    digest.digest().joinToString("") { "%02x".format(it) }
+                }
+                if (!actual.equals(expected, ignoreCase = true)) {
+                    error("Checksum mismatch: expected $expected, got $actual")
+                }
                 val binary = File(targetDir, "ffmpeg")
                 extractFfmpeg(temp, binary)
                 binary.setExecutable(true, false)
@@ -50,6 +66,13 @@ class FfmpegInstaller(
                     return
                 }
             }
+        }
+    }
+
+    private fun downloadText(url: String): String {
+        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) error("Checksum list download failed (${response.code})")
+            return response.body.string()
         }
     }
 

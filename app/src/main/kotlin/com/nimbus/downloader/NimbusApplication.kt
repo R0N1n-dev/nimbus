@@ -23,6 +23,9 @@ class NimbusApplication : Application(), NimbusApplicationProvider {
         container.applicationScope.launch {
             runCatching { crashRecovery(container) }
         }
+        container.applicationScope.launch {
+            runCatching { container.warmUp() }
+        }
         scheduleMaintenance()
     }
 

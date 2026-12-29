@@ -44,6 +44,13 @@ class AppContainer(val appContext: Context) {
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Pre-builds lazy singletons that would otherwise block the main thread on
+     *  first use (okHttp reads the settings store behind runBlocking). Call from
+     *  a background dispatcher during app startup. */
+    fun warmUp() {
+        okHttp
+    }
+
     val settingsRepository: SettingsRepository by lazy {
         SettingsDataStore(appContext)
     }

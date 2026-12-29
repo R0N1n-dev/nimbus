@@ -29,6 +29,28 @@ class FfmpegInstallerTest {
             "ffmpeg-master-latest-linux64-gpl/bin/ffmpeg",
             FfmpegRelease.binaryPathInArchive("ffmpeg-master-latest-linux64-gpl.tar.xz"),
         )
+        assertEquals(
+            "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256",
+            FfmpegRelease.checksumsUrl(),
+        )
+    }
+
+    @Test
+    fun `finds the published checksum for the requested asset`() {
+        val checksums = """
+            abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890  ffmpeg-master-latest-linuxarm64-gpl.tar.xz
+            0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *ffmpeg-master-latest-linux64-gpl.tar.xz
+            fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  ffmpeg-master-latest-win64-gpl.zip
+        """.trimIndent()
+        assertEquals(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            FfmpegRelease.expectedChecksum(checksums, "ffmpeg-master-latest-linux64-gpl.tar.xz"),
+        )
+        assertEquals(
+            "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+            FfmpegRelease.expectedChecksum(checksums, "ffmpeg-master-latest-linuxarm64-gpl.tar.xz"),
+        )
+        assertEquals(null, FfmpegRelease.expectedChecksum(checksums, "unknown.tar.xz"))
     }
 
     @Test

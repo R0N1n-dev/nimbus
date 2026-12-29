@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.database.Cursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -131,7 +133,10 @@ class DownloadDao(private val db: NimbusDb) {
         db.invalidation.collect {
             emit(query())
         }
-    }.flowOn(Dispatchers.IO)
+    }
+        .distinctUntilChanged()
+        .conflate()
+        .flowOn(Dispatchers.IO)
 
     suspend fun getById(id: Long): DownloadEntity? = withContext(Dispatchers.IO) {
         query("SELECT * FROM downloads WHERE id = ?", arrayOf(id.toString())).firstOrNull()
