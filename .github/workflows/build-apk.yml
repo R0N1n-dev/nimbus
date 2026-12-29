@@ -19,16 +19,27 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK (platform 37)
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" --install "platform-tools" "build-tools;37.0.0" || true
+          if ! "$SDKM" --install "platforms;android-37" > /dev/null 2>&1; then
+            # No public android-37 platform: derive it from android-37.1.
+            "$SDKM" --install "platforms;android-37.1"
+            cp -r "$ANDROID_HOME/platforms/android-37.1" "$ANDROID_HOME/platforms/android-37"
+            sed -i 's/^AndroidVersion.ApiLevel=.*/AndroidVersion.ApiLevel=37/' \
+              "$ANDROID_HOME/platforms/android-37/source.properties"
+          fi
 
       - name: Build debug APK
-        run: |
-          ./gradlew :app:assembleDebug --no-daemon --console=plain
+        run: ./gradlew :app:assembleDebug --no-daemon --console=plain
 
-      - name: Rename APK
+      - name: Collect APKs
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk nimbus-debug.apk
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*-debug.apk dist/
+          ls -la dist
 
       - name: Attach to rolling release
         uses: softprops/action-gh-release@v2
@@ -36,5 +47,5 @@ jobs:
           tag_name: latest-build
           name: Latest build (auto)
           prerelease: true
-          files: nimbus-debug.apk
+          files: dist/*-debug.apk
           fail_on_unmatched_files: true
