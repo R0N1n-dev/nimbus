@@ -127,18 +127,6 @@ class DownloadDao(private val db: NimbusDb) {
         query("SELECT * FROM downloads WHERE id = ?", arrayOf(id.toString())).firstOrNull()
     }
 
-    fun search(queryText: String): Flow<List<DownloadEntity>> = observed {
-        query(
-            """
-            SELECT downloads.* FROM downloads
-            JOIN downloads_fts ON downloads.rowid = downloads_fts.docid
-            WHERE downloads_fts MATCH ?
-            ORDER BY downloads.createdAt DESC
-            """.trimIndent(),
-            arrayOf("${queryText.trim()}*"),
-        )
-    }
-
     private fun <T> observed(query: () -> T): Flow<T> = flow {
         db.invalidation.collect {
             emit(query())
@@ -156,12 +144,19 @@ class DownloadDao(private val db: NimbusDb) {
     }
 
     suspend fun upsert(entity: DownloadEntity) = withContext(Dispatchers.IO) {
-        db.writableDatabase.insertWithOnConflict(
+        // UPDATE first, INSERT when the row does not exist yet. INSERT OR
+        // REPLACE deletes and re-inserts the row, which corrupts any triggers
+        // that depend on the old row surviving (and had drifted the old FTS
+        // index before it was removed).
+        val updated = db.writableDatabase.update(
             "downloads",
-            null,
             entity.toValues(),
-            android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
+            "id = ?",
+            arrayOf(entity.id.toString()),
         )
+        if (updated == 0) {
+            db.writableDatabase.insert("downloads", null, entity.toValues())
+        }
         db.notifyChanged()
     }
 

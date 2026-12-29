@@ -17,7 +17,12 @@ class NimbusApplication : Application(), NimbusApplicationProvider {
 
     override fun onCreate() {
         super.onCreate()
-        container.applicationScope.launch { crashRecovery(container) }
+        // Startup recovery must never take the whole app down with it: if the
+        // database is momentarily unreadable the app should still open (the
+        // coordinator re-runs recovery logic on its own schedule anyway).
+        container.applicationScope.launch {
+            runCatching { crashRecovery(container) }
+        }
         scheduleMaintenance()
     }
 

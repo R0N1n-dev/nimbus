@@ -23,7 +23,6 @@ interface DownloadRepository {
     fun observeByStatus(statuses: Set<TaskStatus>): Flow<List<DownloadTask>>
     fun observeById(id: Long): Flow<DownloadTask?>
     fun observeAll(): Flow<List<DownloadTask>>
-    fun search(query: String): Flow<List<DownloadTask>>
     suspend fun get(id: Long): DownloadTask?
     suspend fun add(download: NewDownload): Long
     suspend fun update(task: DownloadTask)

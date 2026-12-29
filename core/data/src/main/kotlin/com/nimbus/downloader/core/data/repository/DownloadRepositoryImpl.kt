@@ -29,8 +29,6 @@ class DownloadRepositoryImpl constructor(
     override fun observeAll(): Flow<List<DownloadTask>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
 
-    override fun search(query: String): Flow<List<DownloadTask>> =
-        dao.search("$query*").map { list -> list.map { it.toDomain() } }
 
     override suspend fun get(id: Long): DownloadTask? = dao.getById(id)?.toDomain()
 

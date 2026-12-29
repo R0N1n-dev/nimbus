@@ -16,12 +16,6 @@ class NimbusDb private constructor(context: Context) :
         _version.value = _version.value + 1
     }
 
-    override fun onConfigure(db: SQLiteDatabase) {
-        // REPLACE (used by upsert) only fires delete triggers when recursive
-        // triggers are enabled; without this the FTS index drifts out of sync.
-        db.execSQL("PRAGMA recursive_triggers = ON")
-    }
-
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -67,33 +61,9 @@ class NimbusDb private constructor(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_downloads_status ON downloads(status)")
         db.execSQL("CREATE INDEX idx_downloads_createdAt ON downloads(createdAt)")
-        db.execSQL(
-            "CREATE VIRTUAL TABLE downloads_fts USING fts4(title, fileName, content=`downloads`)",
-        )
-        db.execSQL(
-            """
-            CREATE TRIGGER downloads_ai AFTER INSERT ON downloads BEGIN
-                INSERT INTO downloads_fts(docid, title, fileName) VALUES (new.id, new.title, new.fileName);
-            END
-            """.trimIndent(),
-        )
-        db.execSQL(
-            """
-            CREATE TRIGGER downloads_au AFTER UPDATE ON downloads BEGIN
-                INSERT INTO downloads_fts(downloads_fts, docid, title, fileName)
-                    VALUES ('delete', old.id, old.title, old.fileName);
-                INSERT INTO downloads_fts(docid, title, fileName) VALUES (new.id, new.title, new.fileName);
-            END
-            """.trimIndent(),
-        )
-        db.execSQL(
-            """
-            CREATE TRIGGER downloads_ad AFTER DELETE ON downloads BEGIN
-                INSERT INTO downloads_fts(downloads_fts, docid, title, fileName)
-                    VALUES ('delete', old.id, old.title, old.fileName);
-            END
-            """.trimIndent(),
-        )
+        // Note: no FTS table. FTS4 external-content 'delete' commands throw
+        // "SQL logic error" on current SQLite builds, which broke every task
+        // update via the sync triggers. Search is filtered in memory instead.
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -107,38 +77,14 @@ class NimbusDb private constructor(context: Context) :
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE downloads ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
         }
-        if (oldVersion < 5) {
-            // Safety net for databases created before the FTS table/triggers
-            // existed, and a one-time rebuild to clear any drift accumulated
-            // by REPLACE writes before recursive_triggers was enabled.
-            db.execSQL(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS downloads_fts USING fts4(title, fileName, content=`downloads`)",
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS downloads_ai AFTER INSERT ON downloads BEGIN
-                    INSERT INTO downloads_fts(docid, title, fileName) VALUES (new.id, new.title, new.fileName);
-                END
-                """.trimIndent(),
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS downloads_au AFTER UPDATE ON downloads BEGIN
-                    INSERT INTO downloads_fts(downloads_fts, docid, title, fileName)
-                        VALUES ('delete', old.id, old.title, old.fileName);
-                    INSERT INTO downloads_fts(docid, title, fileName) VALUES (new.id, new.title, new.fileName);
-                END
-                """.trimIndent(),
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS downloads_ad AFTER DELETE ON downloads BEGIN
-                    INSERT INTO downloads_fts(downloads_fts, docid, title, fileName)
-                        VALUES ('delete', old.id, old.title, old.fileName);
-                END
-                """.trimIndent(),
-            )
-            db.execSQL("INSERT INTO downloads_fts(downloads_fts) VALUES('rebuild')")
+        if (oldVersion < 6) {
+            // Remove the FTS machinery: its 'delete' sync command throws
+            // "SQL logic error" on current SQLite builds, breaking every
+            // task UPDATE, and nothing in the app queries the FTS index.
+            db.execSQL("DROP TRIGGER IF EXISTS downloads_ai")
+            db.execSQL("DROP TRIGGER IF EXISTS downloads_au")
+            db.execSQL("DROP TRIGGER IF EXISTS downloads_ad")
+            db.execSQL("DROP TABLE IF EXISTS downloads_fts")
         }
     }
 
@@ -147,7 +93,7 @@ class NimbusDb private constructor(context: Context) :
     }
 
     companion object {
-        const val DB_VERSION = 5
+        const val DB_VERSION = 6
 
         @Volatile
         private var instance: NimbusDb? = null

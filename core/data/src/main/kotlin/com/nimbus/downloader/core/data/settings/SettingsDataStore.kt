@@ -68,7 +68,9 @@ class SettingsDataStore constructor(
 
     override val settings: Flow<SettingsSnapshot> = context.dataStore.data.map { prefs ->
         SettingsSnapshot(
-            themeMode = ThemeMode.valueOf(prefs[Keys.theme] ?: ThemeMode.SYSTEM.name),
+            themeMode = prefs[Keys.theme]?.let { stored ->
+                runCatching { ThemeMode.valueOf(stored) }.getOrDefault(ThemeMode.SYSTEM)
+            } ?: ThemeMode.SYSTEM,
             useDynamicColor = prefs[Keys.dynamic] ?: defaults.useDynamicColor,
             amoled = prefs[Keys.amoled] ?: defaults.amoled,
             accent = prefs[Keys.accentName]?.let { normalizeAccent(it) } ?: defaults.accent,
